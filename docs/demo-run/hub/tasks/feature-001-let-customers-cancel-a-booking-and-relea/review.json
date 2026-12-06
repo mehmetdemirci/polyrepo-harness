@@ -1,0 +1,13 @@
+{
+  "task": "feature-001-let-customers-cancel-a-booking-and-relea",
+  "verdict": "approve",
+  "at": "2026-12-04",
+  "approved_sha256": "ff635e6a1e8731c76fe3c389d174368817795633b45503b660ca9ae38735264c",
+  "code": {
+    "booking-api": "997c07009cc619dab29fad7d38e3413b92a34dda3f511654008c07a7df6d3e9c",
+    "api-gateway": "e465f31b272b47cd3354ef214ef20159f7d137d2e5029695f5b6bdd5b7689d4d",
+    "web": "fac8a2da8f62edeb3ae87f3f67ff765bfbac171f1c408622516fd22ee1dde8e7",
+    "e2e-tests": "86671f18d27be8d9f4fab93bf79c8b94da97358228d59a6cd7092b51c9c3da9f"
+  },
+  "reopens": 1
+}

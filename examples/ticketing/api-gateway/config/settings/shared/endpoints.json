@@ -1,0 +1,15 @@
+{
+  "list": [
+    { "comment": "List events", "endpoint": "/api/events", "method": "GET", "timeout": "3s",
+      "backend": "booking_api", "url_pattern": "/events" },
+    { "comment": "Event details", "endpoint": "/api/events/{id}", "method": "GET", "timeout": "3s",
+      "backend": "booking_api", "url_pattern": "/events/{id}" },
+    { "comment": "Create a booking. Rate limited per endpoint and per client IP.", "endpoint": "/api/bookings",
+      "method": "POST", "timeout": "5s", "headers": ["Content-Type"],
+      "backend": "booking_api", "url_pattern": "/bookings", "ratelimit": "create_booking" },
+    { "comment": "List bookings by email", "endpoint": "/api/bookings", "method": "GET", "timeout": "3s",
+      "query_strings": ["email"], "backend": "booking_api", "url_pattern": "/bookings" },
+    { "comment": "Notifications by email", "endpoint": "/api/notifications", "method": "GET", "timeout": "3s",
+      "query_strings": ["email"], "backend": "notification_service", "url_pattern": "/notifications" }
+  ]
+}

@@ -1,0 +1,23 @@
+# Personal working notes (never published)
+.local/
+
+# OS / editor
+.DS_Store
+*.code-workspace
+.idea/
+.vscode/
+
+# Python
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+dist/
+playwright-report/
+test-results/
+
+# .NET
+bin/
+obj/
+plugin/evals/results/

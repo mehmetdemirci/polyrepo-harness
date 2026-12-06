@@ -1,0 +1,45 @@
+name: release
+
+# Push a tag v<version> (the version in plugin/.claude-plugin/plugin.json) to publish
+# a GitHub release whose notes are that version's section of CHANGELOG.md.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    # The plugin's own checks (ci.yml) on the tagged commit, before anything is published.
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - name: Check the tag and extract the notes
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "tag $GITHUB_REF_NAME is not on main"; exit 1; }
+          python3 - "$GITHUB_REF_NAME" <<'EOF'
+          import json, re, sys
+          tag = sys.argv[1]
+          version = json.load(open("plugin/.claude-plugin/plugin.json"))["version"]
+          if tag != f"v{version}":
+              sys.exit(f"tag {tag} does not match plugin.json version {version}")
+          text = open("CHANGELOG.md").read()
+          # the section ends at the next version heading or at the link footer, not at any line that opens with `[`
+          m = re.search(rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## |^\[[^\]]+\]: |\Z)", text, re.M | re.S)
+          if not m or not m.group(1).strip():
+              sys.exit(f"CHANGELOG.md has no notes for {version}")
+          open("notes.md", "w").write(m.group(1).strip() + "\n")
+          EOF
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag

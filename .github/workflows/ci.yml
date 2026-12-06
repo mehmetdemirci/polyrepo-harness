@@ -1,0 +1,54 @@
+name: ci
+
+# The plugin's own checks. The demo systems in examples/ have their own workflow, demo.yml.
+on:
+  push:
+    branches: [main]  # a branch is checked through its PR, once; tags go to release.yml
+  pull_request:
+  workflow_call:      # release.yml runs these checks before it publishes
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    # The oldest Python the scripts promise (3.8, still on ubuntu-22.04) and the newest stable one (3.x).
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix:
+        python: ["3.8", "3.x"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "${{ matrix.python }}" }
+      - name: Script and hook tests
+        run: python -m unittest discover -s tests -v
+
+  macos:
+    # The README says tested on macOS: the only job on a file system that ignores letter case (the hub's records in
+    # any case, tests marked darwin) and with /bin/bash 3.2, the oldest bash the demo scripts promise. The Docker demo
+    # stays on Linux (demo.yml): macOS runners have no Docker.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.x" }
+      - name: Script and hook tests
+        run: python -m unittest discover -s tests
+      - name: Demo scripts on bash 3.2
+        run: |
+          /bin/bash --version | head -1
+          /bin/bash examples/ticketing/make-demo.sh "$RUNNER_TEMP/demo/ticketing"
+          /bin/bash examples/loyalty/make-demo.sh "$RUNNER_TEMP/demo/loyalty"
+
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: "26" }
+      - name: Validate plugin and marketplace
+        run: |
+          npm install -g @anthropic-ai/claude-code@2.1.337 --registry=https://registry.npmjs.org
+          claude plugin validate --strict ./plugin
+          claude plugin validate --strict .

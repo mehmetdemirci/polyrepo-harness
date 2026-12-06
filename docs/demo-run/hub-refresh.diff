@@ -1,0 +1,246 @@
+diff --git a/hub/services/api-gateway.md b/hub/services/api-gateway.md
+index 13225bd..ee3822b 100644
+--- a/hub/services/api-gateway.md
++++ b/hub/services/api-gateway.md
+@@ -1,11 +1,11 @@
+ ---
+ repo: api-gateway
+-analyzed_commit: b3b4dd454062db842b7688be28a994f189e136e6
++analyzed_commit: c2801cf83074692575dbc7f97d1136c72e3c1ef6
+ analyzed_at: 2026-12-04
+ role: KrakenD edge gateway exposing a fixed set of /api routes and proxying them to booking and notification backends
+ publishes:
+ consumes:
+-http: GET /api/events, GET /api/events/{id}, POST /api/bookings, GET /api/bookings, GET /api/notifications, GET /__health
++http: GET /api/events, GET /api/events/{id}, POST /api/bookings, GET /api/bookings, POST /api/bookings/{id}/cancel, GET /api/notifications, GET /__health
+ calls: booking-api, notification-service
+ owns_data:
+ reads_data:
+@@ -28,9 +28,10 @@ reads_data:
+ - Adding a backend means one line in every `config/settings/<env>/backends.json`; the key is referenced by `backend` in endpoints.json.
+ - Every endpoint uses `no-op` encoding, so backend status codes and bodies pass through unchanged (`config/templates/endpoints.tmpl:7`).
+ - Only `X-Request-Id` plus per-entry `headers` and `query_strings` are forwarded; others are dropped, e.g. `GET /api/bookings` forwards only `email` (`config/templates/endpoints.tmpl:9-12`, `config/settings/shared/endpoints.json:10-11`).
+-- Non-GET methods get an explicit backend `method` (`endpoints.tmpl:20`); CORS allows only GET, POST, OPTIONS (`config/settings/shared/service.json:7`), so PUT/DELETE routes need a CORS change too.
++- Non-GET methods get an explicit backend `method` (`config/templates/endpoints.tmpl:20-22`); CORS allows only GET, POST, OPTIONS (`config/settings/shared/service.json:7`), so PUT/DELETE routes need a CORS change too. Cancel is deliberately a POST for this reason (`config/settings/shared/endpoints.json:12`).
++- Cancel (`POST /api/bookings/{id}/cancel`) forwards only Content-Type and X-Request-Id; the email is expected in the JSON body, not a query string (`config/settings/shared/endpoints.json:12-14`). It is not rate limited, unlike POST /api/bookings.
+ - Rate limit on POST /api/bookings: 100 req/s per endpoint, 10 req/s burst 10 per client IP (`config/settings/shared/ratelimits.json:2`).
+-- CORS allows any origin (`service.json:6`).
++- CORS allows any origin (`config/settings/shared/service.json:6`).
+ - `cache_ttl` is `0s` (`krakend.tmpl:7`).
+ - Settings are one folder per env built into the image; unknown `APP_ENV` exits 1 (`start.sh:5-8`). Default `docker`.
+ - Backend host naming mismatch: config key `notification_service` but docker host is `notification-api`; workspace repo is `notification-service` (docker-compose.yml:77-78).
+@@ -43,9 +44,12 @@ All defined in `config/settings/shared/endpoints.json`, rendered by `config/temp
+ | GET /api/events/{id} | booking_api GET /events/{id} | 3s |
+ | POST /api/bookings (rate limited, forwards Content-Type) | booking_api POST /bookings | 5s |
+ | GET /api/bookings?email= | booking_api GET /bookings | 3s |
++| POST /api/bookings/{id}/cancel (body: email, forwards Content-Type) | booking_api POST /bookings/{id}/cancel | 5s |
+ | GET /api/notifications?email= | notification_service GET /notifications | 3s |
+ | GET /__health | KrakenD built-in | - |
+ 
++booking-api implements `/bookings/{id}/cancel` (booking-api/src/BookingApi.Api/Endpoints.cs:23).
++
+ No events published.
+ 
+ ## Consumes
+diff --git a/hub/services/booking-api.md b/hub/services/booking-api.md
+index 0496e34..b08c7d3 100644
+--- a/hub/services/booking-api.md
++++ b/hub/services/booking-api.md
+@@ -1,11 +1,11 @@
+ ---
+ repo: booking-api
+-analyzed_commit: 58f7e4fdb1a18351e3ff13e92048e4b6309555a9
++analyzed_commit: 47e5182d1a878cee67feb57d6cfabb73a0b25051
+ analyzed_at: 2026-12-04
+-role: HTTP API owning events and bookings; writes booking.created integration events to a MongoDB outbox in the same transaction
++role: HTTP API owning events and bookings; writes booking.created integration events to a MongoDB outbox in the same transaction; bookings can be cancelled, releasing seats
+ publishes: booking.created
+ consumes:
+-http: GET /healthz, GET /events, GET /events/{id}, POST /bookings, GET /bookings
++http: GET /healthz, GET /events, GET /events/{id}, POST /bookings, POST /bookings/{id}/cancel, GET /bookings
+ calls:
+ owns_data: events, bookings, outbox
+ reads_data:
+@@ -14,7 +14,7 @@ reads_data:
+ 
+ # booking-api
+ 
+-**Role:** Owns concerts (events with seat capacity) and bookings; each booking atomically reserves seats, stores the booking and writes a `booking.created` outbox document.
++**Role:** Owns concerts (events with seat capacity) and bookings; each booking atomically reserves seats, stores the booking and writes a `booking.created` outbox document. A booking can be cancelled, which returns its seats in one transaction.
+ **Stack:** C# / .NET 10, ASP.NET Core minimal API, MongoDB.Driver, xUnit (README.md:3; src/BookingApi.Api/BookingApi.Api.csproj).
+ 
+ ## Build, run, test
+@@ -25,15 +25,20 @@ reads_data:
+ - Default port 8001 (src/BookingApi.Api/Program.cs:7).
+ 
+ ## Gotchas for agents
+-- Outbox `eventId` is the MESSAGE id; `payload.eventId` is the CONCERT id (README.md:51-53; src/BookingApi.Application/Services/BookingService.cs:60-67).
+-- MongoDB must be a replica set: booking creation uses a multi-document transaction (BookingService.cs:69-79).
+-- This repo only WRITES the outbox. The relay to the broker is not here event-publisher relays it (event-publisher/src/EventPublisher.Infrastructure/MongoOutboxStore.cs:32)..
++- Outbox `eventId` is the MESSAGE id; `payload.eventId` is the CONCERT id (README.md:51-53; src/BookingApi.Application/Services/BookingService.cs:53-69).
++- MongoDB must be a replica set: booking creation and cancellation use multi-document transactions (BookingService.cs:71-81, 107-118).
++- This repo only WRITES the outbox. The relay to the broker is not here; event-publisher relays it (event-publisher/src/EventPublisher.Infrastructure/MongoOutboxStore.cs:32).
+ - Routing key is the event type `booking.created` on exchange `ticketing.events` (src/BookingApi.Application/Contracts/BookingCreated.cs:24).
++- Cancellation publishes NOTHING: no outbox message, so downstream services (e.g. notifications) never learn of a cancel (BookingService.cs:88; README.md:27).
++- Cancel time rule: 409 when `event.startsAt <= now`, checked BEFORE any write, so a refused cancel changes and releases nothing (BookingService.cs:97-103).
++- Cancel is idempotent-safe: `TryCancelAsync` is a conditional update (id + email + status confirmed), so a repeat or concurrent cancel cannot release seats twice; a mismatched email looks like 404, not 403 (src/BookingApi.Infrastructure/Repositories.cs:78-98).
++- Cancelled bookings stay in `bookings` (status `cancelled`, `cancelledAt` set) and still appear in `GET /bookings` (README.md:28; Repositories.cs:64-68).
++- `BookingDocument` has `[BsonIgnoreExtraElements]` and `cancelledAt` is `[BsonIgnoreIfNull]`, so old documents without it still deserialize and confirmed bookings carry no field (src/BookingApi.Infrastructure/Documents.cs:20,29). `EventDocument` has no such attribute.
+ - Partition = Murmur3-32 (seed 0) of the concert id mod `Outbox__PartitionCount` (64). Changing the count re-maps keys, so drain the outbox first. Never use `string.GetHashCode()` (README.md:67-70; src/BookingApi.Application/Partitioning/Partitioner.cs).
+ - Relay ordering index: `partition` asc, `priority` desc, `createdAt` asc; unique index on `eventId` (src/BookingApi.Infrastructure/DatabaseInitializer.cs:17-24).
+-- Payload JSON field names (camelCase) are the published contract. `bookedAt` format is `yyyy-MM-dd'T'HH:mm:ss.fff'Z'` (BookingService.cs:24).
+-- Validation: quantity 1-10, email trimmed and lowercased, must be a valid address containing a '.' (BookingService.cs:84-92). `GET /bookings` requires `email` or returns 400.
+-- Seat reservation is a conditional `$inc` (`availableSeats >= qty`). No match gives 404 or 409 depending on a follow-up lookup (src/BookingApi.Infrastructure/Repositories.cs:28-41).
++- Payload JSON field names (camelCase) are the published contract. `bookedAt` format is `yyyy-MM-dd'T'HH:mm:ss.fff'Z'` (BookingService.cs:26).
++- Validation: quantity 1-10, email trimmed and lowercased, must be a valid address containing a '.' (BookingService.cs:123-131). `GET /bookings` requires `email` or returns 400; cancel also requires `email` (400) (BookingService.cs:93).
++- Seat reservation is a conditional `$inc` (`availableSeats >= qty`). No match gives 404 or 409 depending on a follow-up lookup (Repositories.cs:28-41). Release is an unconditional `$inc` (Repositories.cs:43-52); it does not cap at `capacity`.
+ - Startup retries DB init 10 times, 3s apart, before failing. This creates indexes and seeds 61 demo events if `events` is empty (Program.cs:28-44; DatabaseInitializer.cs).
+ - No auth on any route [TBD: confirm auth is handled at a gateway outside this repo].
+ 
+@@ -41,7 +46,8 @@ reads_data:
+ - `GET /healthz` returns `{status:"ok"}` (src/BookingApi.Api/Program.cs:22)
+ - `GET /events`, `GET /events/{id}` (404 if unknown) (src/BookingApi.Api/Endpoints.cs:9-13)
+ - `POST /bookings` takes `{eventId,email,quantity}` and returns 201. Errors: 400, 404, 409 (Endpoints.cs:16-20)
+-- `GET /bookings?email=` returns bookings newest first (Endpoints.cs:22)
++- `POST /bookings/{id}/cancel` takes `{email}` and returns 200 with the cancelled booking (`status:"cancelled"`, `cancelledAt`). Errors: 400 missing email, 404 unknown booking/other email's booking/missing event, 409 already cancelled or event started (Endpoints.cs:22-24; src/BookingApi.Api/DomainExceptionHandler.cs:32-44)
++- `GET /bookings?email=` returns bookings newest first, cancelled included (Endpoints.cs:26-27)
+ - Errors are RFC 7807 problem details (src/BookingApi.Api/DomainExceptionHandler.cs); `X-Request-Id` middleware (RequestIdMiddleware.cs).
+ - Event `booking.created`, routing key `booking.created`, payload `{bookingId,eventId,email,quantity,bookedAt}` (src/BookingApi.Application/Contracts/BookingCreated.cs). It is written to the `outbox` collection, not sent directly.
+ 
+@@ -50,7 +56,7 @@ reads_data:
+ - No calls to other services and no queue consumers found.
+ 
+ ## Data
+-- Owns (writes) in database `ticketing`: `events` (seat counts, seeded), `bookings` (index email, bookedAt desc), `outbox` (src/BookingApi.Infrastructure/Repositories.cs, Documents.cs).
++- Owns (writes) in database `ticketing`: `events` (seat counts, seeded; `availableSeats` decremented on book, incremented on cancel), `bookings` (index email, bookedAt desc; fields incl. `status`, optional `cancelledAt`), `outbox` (src/BookingApi.Infrastructure/Repositories.cs, Documents.cs:7-38).
+ - Reads: none outside these.
+ 
+ ## Configuration
+@@ -60,5 +66,6 @@ reads_data:
+ - src/BookingApi.Api/Program.cs
+ - src/BookingApi.Api/Endpoints.cs
+ - src/BookingApi.Application/Services/BookingService.cs
++- src/BookingApi.Infrastructure/Repositories.cs
+ - src/BookingApi.Infrastructure/ServiceCollectionExtensions.cs
+ - src/BookingApi.Infrastructure/DatabaseInitializer.cs
+diff --git a/hub/services/e2e-tests.md b/hub/services/e2e-tests.md
+index 36239ca..5543019 100644
+--- a/hub/services/e2e-tests.md
++++ b/hub/services/e2e-tests.md
+@@ -1,6 +1,6 @@
+ ---
+ repo: e2e-tests
+-analyzed_commit: 4176f272aea74414a9965251dc4ecc4dee9bdad5
++analyzed_commit: 651d157e6e3c787779cdf21b6fd9b6b89a51de3c
+ analyzed_at: 2026-12-04
+ role: Playwright end-to-end test suite run from the host against the running ticketing stack; exposes nothing
+ publishes:
+@@ -22,16 +22,18 @@ reads_data:
+ - `npm install && npx playwright install chromium`
+ - All: `npx playwright test` (or `npm test`); report: `npm run report`
+ - API specs only: `npm run test:api` (api + rate-limit); UI only: `npm run test:ui` (`package.json:6-10`)
+-- Single spec/test: `npx playwright test tests/api.spec.ts -g "409"`
++- Single spec/test: `npx playwright test tests/api.spec.ts -g "409"` (cancel test: `-g "cancels a booking"`)
+ - Typecheck: `npm run typecheck`
+ 
+ ## Gotchas for agents
+ - Serial on purpose (`workers: 1`, `fullyParallel: false`): the rate-limit burst would starve other POST /api/bookings tests (`playwright.config.ts:12-14`).
+-- `rate-limit.spec.ts` sends 30 parallel POSTs with quantity 0 (no seats consumed); expects only 400/429, at least one 429. It sleeps 2s afterwards for bucket refill (`tests/rate-limit.spec.ts:4-22`). The limit (10 req/s per IP, burst 10) is defined in the gateway repo, not here Confirmed in api-gateway/config/settings/shared/ratelimits.json:2..
+-- Tests depend on seed data: at least 5 events, one with >=10 free seats, one with <10 seats left (`tests/api.spec.ts:18,43,65`). Bookings consume real seats and are not cleaned up, so repeated runs can exhaust seats and break the happy-path or UI tests.
++- `rate-limit.spec.ts` sends 30 parallel POSTs with quantity 0 (no seats consumed); expects only 400/429, at least one 429. It sleeps 2s afterwards for bucket refill (`tests/rate-limit.spec.ts:4-22`). The limit (10 req/s per IP, burst 10) is defined in the gateway repo, not here (api-gateway/config/settings/shared/ratelimits.json:2).
++- Tests depend on seed data: at least 5 events, one with >=10 free seats, one with <10 seats left (`tests/api.spec.ts:18,43,65`). The API cancel test picks the LAST event with >=10 free seats, because other specs book the first (`tests/api.spec.ts:97-99`).
++- Bookings consume real seats and are not cleaned up (the cancel tests release only their own), so repeated runs can exhaust seats and break the happy-path or UI tests.
+ - Async notification path (booking-api -> outbox -> event-publisher -> RabbitMQ -> notification-service) is polled up to 15s (`tests/ui.spec.ts:30-41`, `tests/web-server.spec.ts:47-58`).
+ - Contract assertions: 409 problem `title` "Not enough seats"; 400 problem `errors.quantity`; valid quantity 1..10 (0, -1, 11 rejected) (`tests/api.spec.ts:72-87`). Overview body has `degraded`, `bookings[]`, `notifications[]` with `bookingId` (`tests/web-server.spec.ts:53-55`).
+-- UI relies on `data-testid` attributes (event-card, book-button, email-input, quantity-input, submit-booking, booking-confirmation, booking-id, nav-my-bookings, overview-email-input, load-overview, booking-row, notification-row) (`tests/ui.spec.ts`); renaming them in the web repo breaks tests.
++- Cancel contract (`POST /api/bookings/{id}/cancel`, body `{email}`): 200 with `status: "cancelled"` and `cancelledAt` string; seats are restored; wrong email -> 404; second cancel -> 409; missing email -> 400; cancelled booking stays in `GET /api/bookings?email=` with status cancelled (`tests/api.spec.ts:111-133`). Bookings use `status: "confirmed"` (`tests/api.spec.ts:51`).
++- UI relies on `data-testid` attributes (event-card, event-name, book-button, email-input, quantity-input, submit-booking, booking-confirmation, booking-id, nav-my-bookings, overview-email-input, load-overview, booking-row (+ `data-booking-id`), booking-status, cancel-booking, notification-row) (`tests/ui.spec.ts:8-67`); renaming them in the web repo breaks tests. UI cancel expects status text "confirmed" then "cancelled" and the Cancel button removed (`tests/ui.spec.ts:63-67`).
+ - CI retries 1 when `CI` is set; no CI workflow in this repo [TBD].
+ 
+ ## Exposes
+@@ -39,11 +41,11 @@ Nothing.
+ 
+ ## Consumes
+ Via api-gateway (`API_URL`, KrakenD):
+-- GET /api/events, GET /api/events/{id}, POST /api/bookings, GET /api/bookings?email=, GET /api/notifications (`tests/api.spec.ts`)
++- GET /api/events, GET /api/events/{id}, POST /api/bookings, POST /api/bookings/{id}/cancel, GET /api/bookings?email=, GET /api/notifications (`tests/api.spec.ts`)
+ 
+ Via web-server (`BASE_URL`):
+ - GET /health, GET / (SPA, expects `<div id="root">`), GET /api/me/overview?email=, /api proxy passthrough (`tests/web-server.spec.ts`)
+-- Browser UI flow (`tests/ui.spec.ts`)
++- Browser UI flows: book + notification, and cancel booking from My bookings (`tests/ui.spec.ts:4,45`)
+ 
+ ## Data
+ None owned or read directly; all access is over HTTP.
+diff --git a/hub/services/web.md b/hub/services/web.md
+index ad5fcb8..518a88f 100644
+--- a/hub/services/web.md
++++ b/hub/services/web.md
+@@ -1,6 +1,6 @@
+ ---
+ repo: web
+-analyzed_commit: 417516dd2a25e19c9bff30a2c298bfc49e019384
++analyzed_commit: 72faadd8bc4523c4fab40d4557595102e1c3bc2f
+ analyzed_at: 2026-12-04
+ role: React SPA plus Express server that aggregates a per-user overview and proxies /api/* to the API gateway
+ publishes:
+@@ -30,11 +30,14 @@ reads_data:
+ - `/api/me/overview` is an aggregation, not a proxy: it calls the gateway for bookings and notifications in parallel. If one fails it returns 200 with `degraded: true` and `errors`. It returns 502 only when both fail, and 400 when `email` is missing (`server/src/application/overview.ts:29`, `server/src/http/routes.ts:23`).
+ - Route order matters in `server/src/app.ts:38-45`: the specific `/api/config` and `/api/me/overview` routes sit before the catch-all `/api` proxy. Adding an `/api/me/...` route after the proxy would never be reached.
+ - The proxy forwards the original URL under the gateway base path, appends to `x-forwarded-for`, and returns 502 `{error: "api-gateway unavailable"}` on connection errors (`server/src/infrastructure/gatewayProxy.ts`).
+-- The overview calls pass `x-request-id` to the gateway. The id is generated by the `requestId` middleware (`server/src/http/middleware.ts`) It reuses an incoming header, else generates one (server/src/http/middleware.ts:10-14)..
++- The overview calls pass `x-request-id` to the gateway. The `requestId` middleware reuses an incoming header, else generates one (`server/src/http/middleware.ts:10-14`).
+ - Emails are trimmed and lower-cased before being sent upstream (`overview.ts:23`).
+ - The SPA reads its limits (`maxTicketsPerBooking`, `appName`) at runtime from `/api/config`, not at build time (`src/config/runtimeConfig.ts`).
+ - The SPA's error parser accepts RFC 7807 problem details or `{error}` (`src/api.ts:17`). Downstream services must keep one of those shapes.
+-- The gateway payload shapes (events, bookings, notifications) are only typed in `src/types.ts`; the server treats the lists as `unknown[]`. [TBD: the contracts are owned by api-gateway and the services behind it.]
++- Cancel is a plain proxied call, so the cancel endpoint on the gateway must accept `POST /bookings/{id}/cancel` with body `{email}` and return the Booking (`src/api.ts:33-37`). The SPA ignores the response body and reloads the overview (`src/pages/MyBookingsPage.tsx:39-46`).
++- The Cancel button shows only when `status === "confirmed"`; the status strings `confirmed` and `cancelled` are a contract with the booking service (`src/components/BookingTable/BookingTable.tsx:30`, `src/types.ts:18`). All Cancel buttons are disabled while one cancel is in flight (`BookingTable.tsx:33`).
++- The server trims and lower-cases emails only in the overview; cancel sends `booking.email` as stored, untouched (`MyBookingsPage.tsx:39`).
++- The gateway payload shapes (events, bookings, notifications) are only typed in `src/types.ts` (`Booking.cancelledAt?` is optional, set only on cancelled bookings, `src/types.ts:20`); the server treats the lists as `unknown[]`. [TBD: the contracts are owned by api-gateway and the services behind it.]
+ 
+ ## Exposes
+ - `GET /health` -> `{status:"ok"}` (`server/src/http/routes.ts:8`)
+@@ -45,7 +48,7 @@ reads_data:
+ - No events published.
+ 
+ ## Consumes
+-- api-gateway over HTTP: `GET /api/bookings?email=`, `GET /api/notifications?email=` (`server/src/infrastructure/gatewayClient.ts:11-17`), plus the proxied browser calls the SPA makes: `GET /events`, `GET /events/{id}`, `POST /bookings` (`src/api.ts:26-32`).
++- api-gateway over HTTP: `GET /api/bookings?email=`, `GET /api/notifications?email=` (`server/src/infrastructure/gatewayClient.ts:11-17`), plus the proxied browser calls the SPA makes: `GET /events`, `GET /events/{id}`, `POST /bookings` (`src/api.ts:26-32`), and `POST /bookings/{id}/cancel` (`src/api.ts:33-37`; the browser path is `/api/bookings/{id}/cancel`).
+ - No broker or database.
+ 
+ ## Data
+@@ -59,5 +62,5 @@ None owned or read. The server holds no state.
+ - `server/src/server.ts` (process main)
+ - `server/src/app.ts` (`createApp`, route registration)
+ - `server/src/http/routes.ts`
+-- `src/main.tsx`, `src/App.tsx`, `src/pages/` (SPA)
++- `src/main.tsx`, `src/App.tsx`, `src/pages/` (SPA; My bookings list with Cancel: `src/pages/MyBookingsPage.tsx`, `src/components/BookingTable/BookingTable.tsx`)
+ - `src/api.ts` (all browser HTTP calls)
+diff --git a/hub/system/ecosystem.md b/hub/system/ecosystem.md
+index 235644e..e5ce33e 100644
+--- a/hub/system/ecosystem.md
++++ b/hub/system/ecosystem.md
+@@ -37,10 +37,10 @@ flowchart LR
+ | Caller | Callee | Route | Source |
+ |---|---|---|---|
+ | e2e-tests | web | `GET /health`, `/`, `GET /api/me/overview`, `/api/*` passthrough | e2e-tests/tests/web-server.spec.ts |
+-| e2e-tests | api-gateway | `/api/events`, `/api/bookings`, `/api/notifications` | e2e-tests/tests/api.spec.ts |
+-| web (browser SPA, via web's proxy) | api-gateway | `GET /api/events`, `GET /api/events/{id}`, `POST /api/bookings` | web/src/api.ts:26-32; web/server/src/app.ts:41 |
++| e2e-tests | api-gateway | `/api/events`, `/api/bookings`, `POST /api/bookings/{id}/cancel`, `/api/notifications` | e2e-tests/tests/api.spec.ts:97-134 |
++| web (browser SPA, via web's proxy) | api-gateway | `GET /api/events`, `GET /api/events/{id}`, `POST /api/bookings`, `POST /api/bookings/{id}/cancel` | web/src/api.ts:26-34; web/server/src/app.ts:41 |
+ | web (server) | api-gateway | `GET /api/bookings?email=`, `GET /api/notifications?email=` | web/server/src/infrastructure/gatewayClient.ts:11-17 |
+-| api-gateway | booking-api | `GET /events`, `GET /events/{id}`, `POST /bookings`, `GET /bookings` | api-gateway/config/settings/shared/endpoints.json; booking-api/src/BookingApi.Api/Endpoints.cs:9-22 |
++| api-gateway | booking-api | `GET /events`, `GET /events/{id}`, `POST /bookings`, `GET /bookings`, `POST /bookings/{id}/cancel` (body `{email}`: 200, 400, 404, 409 already cancelled or event started; releases seats, publishes nothing) | api-gateway/config/settings/shared/endpoints.json:12-14; booking-api/src/BookingApi.Api/Endpoints.cs:9-23 |
+ | api-gateway | notification-service | `GET /notifications` (container `notification-api`, port 8081) | api-gateway/config/settings/docker/backends.json:3; docker-compose.yml:77-78 |
+ 
+ ## Events and queues
+@@ -54,7 +54,7 @@ Payload: `{bookingId, eventId (concert id), email, quantity, bookedAt}`. Deliver
+ | Store / collection | Owner (writes) | Readers | Source |
+ |---|---|---|---|
+ | MongoDB `ticketing.events` | booking-api | booking-api | booking-api/src/BookingApi.Infrastructure/Repositories.cs |
+-| MongoDB `ticketing.bookings` | booking-api | booking-api | same |
++| MongoDB `ticketing.bookings` | booking-api (cancel adds `cancelledAt`, sets `status: cancelled`; the seat `$inc` on `events` runs in the same transaction) | booking-api | same |
+ | MongoDB `ticketing.outbox` | booking-api (inserts) | event-publisher (reads, then deletes) | booking-api Repositories.cs; event-publisher MongoOutboxStore.cs:14,32 |
+ | MongoDB `notifications.notifications` | notification-service (Worker writes, Api reads) | notification-service | notification-service/src/NotificationService.Infrastructure/MongoNotificationRepository.cs:9-24 |
+ 

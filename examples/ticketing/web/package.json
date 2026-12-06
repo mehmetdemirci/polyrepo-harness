@@ -1,0 +1,33 @@
+{
+  "name": "ticketing-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:server": "npm run build:server && APP_ENV=dev node server/dist/server.js",
+    "build": "npm run build:spa && npm run build:server",
+    "build:spa": "tsc --noEmit && vite build",
+    "build:server": "tsc -p server/tsconfig.json",
+    "start": "node server/dist/server.js",
+    "test": "npm run build:server && node --test server/dist/app.test.js"
+  },
+  "dependencies": {
+    "express": "5.3.0"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sass": "1.108.2",
+    "typescript": "7.0.2",
+    "vite": "8.4.1"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}

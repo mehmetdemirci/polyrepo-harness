@@ -1,0 +1,32 @@
+{
+  "name": "support",
+  "repos": [
+    {
+      "name": "support-console",
+      "path": "support-console",
+      "role": "Internal web app and server that shows a customer's bookings and loyalty points by email",
+      "planned": true,
+      "test": "npm test"
+    }
+  ],
+  "gates": {
+    "enforcePlan": true
+  },
+  "peers": [
+    "../../../ticketing/polyrepo/hub",
+    "../../../loyalty/polyrepo/hub"
+  ],
+  "templates": {
+    "version": "0.1.0",
+    "files": {
+      "workflow.md": "8365cc5a46997b32",
+      "tasks/_template/README.md": "dcd60a6e02429cac",
+      "tasks/_template/intent.md": "7940faf157d6d0fb",
+      "tasks/_template/plan.md": "abd4f39f6506a12e",
+      "tasks/_template/spec.md": "858659cc196b382c",
+      "tasks/_template/verify.md": "4af74ebff2a64f9d",
+      "CLAUDE.md": "556caa56af9e505f",
+      "AGENTS.md": "df27a34e50521516"
+    }
+  }
+}

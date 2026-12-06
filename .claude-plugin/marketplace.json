@@ -1,0 +1,15 @@
+{
+  "name": "polyrepo-harness",
+  "description": "polyrepo-harness: a Claude Code plugin for systems built from many repositories.",
+  "owner": {
+    "name": "Mehmet Demirci",
+    "url": "https://github.com/mehmetdemirci"
+  },
+  "plugins": [
+    {
+      "name": "polyrepo",
+      "source": "./plugin",
+      "description": "One map of your multi-repo system (brownfield or greenfield), a plan you approve before any code changes, evidence and an independent review before done, and lessons that become rules."
+    }
+  ]
+}

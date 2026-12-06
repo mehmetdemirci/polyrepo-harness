@@ -1,0 +1,114 @@
+{
+  "runs": [
+    {
+      "repo": "booking-api",
+      "command": "docker run --rm -v \"$PWD\":/src -w /src mcr.microsoft.com/dotnet/sdk:10.0 dotnet test",
+      "exit_code": 0,
+      "at": "2026-12-04T12:35:47",
+      "seconds": 11.0,
+      "summary": "Passed!  - Failed:     0, Passed:    45, Skipped:     0, Total:    45, Duration: 104 ms - BookingApi.Tests.dll (net10.0)",
+      "approved_sha256": "7fab61813fa64b6c26cf7e4e41abccf768aea1cc74f53c766033b7d1be68e414",
+      "code_sha256": "7cafd6538dc3b790ebfbc9744b458469ee7639a056fb6efd0e8b512be1ed093e",
+      "reopens": 0
+    },
+    {
+      "repo": "api-gateway",
+      "command": "sh check.sh",
+      "exit_code": 0,
+      "at": "2026-12-04T12:36:14",
+      "seconds": 2.5,
+      "summary": "Syntax OK!",
+      "approved_sha256": "7fab61813fa64b6c26cf7e4e41abccf768aea1cc74f53c766033b7d1be68e414",
+      "code_sha256": "0e78031b2eae90efc33fd81ae96efca35022ac4f71ce89bb9861591193db3b59",
+      "reopens": 0
+    },
+    {
+      "repo": "web",
+      "command": "npm test",
+      "exit_code": 0,
+      "at": "2026-12-04T12:36:43",
+      "seconds": 0.7,
+      "summary": "# duration_ms 286.612917",
+      "approved_sha256": "7fab61813fa64b6c26cf7e4e41abccf768aea1cc74f53c766033b7d1be68e414",
+      "code_sha256": "7ca06342167b6698f93f414222a14f00a4708978e0e624752086bcddc8802c97",
+      "reopens": 0
+    },
+    {
+      "repo": "e2e-tests",
+      "command": "npm test",
+      "exit_code": 0,
+      "at": "2026-12-04T12:39:01",
+      "seconds": 8.0,
+      "summary": "  17 passed (7.0s)",
+      "approved_sha256": "7fab61813fa64b6c26cf7e4e41abccf768aea1cc74f53c766033b7d1be68e414",
+      "code_sha256": "a818269bc0cc6e68cb3c4d809eebcc23105a20bd1ff2f98dde9aaf79e6eb203f",
+      "reopens": 0
+    },
+    {
+      "repo": "api-gateway",
+      "command": "sh check.sh",
+      "exit_code": 0,
+      "at": "2026-12-04T12:39:04",
+      "seconds": 2.8,
+      "summary": "Syntax OK!",
+      "approved_sha256": "7fab61813fa64b6c26cf7e4e41abccf768aea1cc74f53c766033b7d1be68e414",
+      "code_sha256": "0e78031b2eae90efc33fd81ae96efca35022ac4f71ce89bb9861591193db3b59",
+      "reopens": 0
+    },
+    {
+      "repo": "booking-api",
+      "command": "docker run --rm -v \"$PWD\":/src -w /src mcr.microsoft.com/dotnet/sdk:10.0 dotnet test",
+      "exit_code": 0,
+      "at": "2026-12-04T12:43:40",
+      "seconds": 9.9,
+      "summary": "Passed!  - Failed:     0, Passed:    49, Skipped:     0, Total:    49, Duration: 93 ms - BookingApi.Tests.dll (net10.0)",
+      "approved_sha256": "ff635e6a1e8731c76fe3c389d174368817795633b45503b660ca9ae38735264c",
+      "code_sha256": "997c07009cc619dab29fad7d38e3413b92a34dda3f511654008c07a7df6d3e9c",
+      "reopens": 1
+    },
+    {
+      "repo": "booking-api",
+      "command": "docker run --rm -v \"$PWD\":/src -w /src mcr.microsoft.com/dotnet/sdk:10.0 dotnet test",
+      "exit_code": 0,
+      "at": "2026-12-04T12:45:54",
+      "seconds": 8.5,
+      "summary": "Passed!  - Failed:     0, Passed:    49, Skipped:     0, Total:    49, Duration: 59 ms - BookingApi.Tests.dll (net10.0)",
+      "approved_sha256": "ff635e6a1e8731c76fe3c389d174368817795633b45503b660ca9ae38735264c",
+      "code_sha256": "997c07009cc619dab29fad7d38e3413b92a34dda3f511654008c07a7df6d3e9c",
+      "reopens": 1
+    },
+    {
+      "repo": "api-gateway",
+      "command": "sh check.sh",
+      "exit_code": 0,
+      "at": "2026-12-04T12:45:57",
+      "seconds": 2.5,
+      "summary": "Syntax OK!",
+      "approved_sha256": "ff635e6a1e8731c76fe3c389d174368817795633b45503b660ca9ae38735264c",
+      "code_sha256": "e465f31b272b47cd3354ef214ef20159f7d137d2e5029695f5b6bdd5b7689d4d",
+      "reopens": 1
+    },
+    {
+      "repo": "web",
+      "command": "npm test",
+      "exit_code": 0,
+      "at": "2026-12-04T12:45:58",
+      "seconds": 0.9,
+      "summary": "# duration_ms 337.645125",
+      "approved_sha256": "ff635e6a1e8731c76fe3c389d174368817795633b45503b660ca9ae38735264c",
+      "code_sha256": "fac8a2da8f62edeb3ae87f3f67ff765bfbac171f1c408622516fd22ee1dde8e7",
+      "reopens": 1
+    },
+    {
+      "repo": "e2e-tests",
+      "command": "npm test",
+      "exit_code": 0,
+      "at": "2026-12-04T12:46:08",
+      "seconds": 7.1,
+      "summary": "  17 passed (6.5s)",
+      "approved_sha256": "ff635e6a1e8731c76fe3c389d174368817795633b45503b660ca9ae38735264c",
+      "code_sha256": "86671f18d27be8d9f4fab93bf79c8b94da97358228d59a6cd7092b51c9c3da9f",
+      "reopens": 1
+    }
+  ]
+}

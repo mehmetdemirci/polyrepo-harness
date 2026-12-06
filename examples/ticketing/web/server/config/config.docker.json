@@ -1,0 +1,11 @@
+{
+  "server": {
+    "gatewayUrl": "http://api-gateway:8000",
+    "upstreamTimeoutMs": 2000
+  },
+  "public": {
+    "appName": "Ticketing",
+    "environment": "docker",
+    "maxTicketsPerBooking": 10
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "server": {
+    "gatewayUrl": "http://localhost:8000",
+    "upstreamTimeoutMs": 2000
+  },
+  "public": {
+    "appName": "Ticketing",
+    "environment": "dev",
+    "maxTicketsPerBooking": 10
+  }
+}

@@ -1,0 +1,36 @@
+name: Bug report
+description: Something polyrepo did wrong, or didn't do, on your repos
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Found a way past the gate (code edited before approval, a record written by hand, a push close didn't see)? Please report it privately instead, as [SECURITY.md](https://github.com/mehmetdemirci/polyrepo-harness/blob/main/SECURITY.md) says.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. The `polyrepo gate:` message, if there was one.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: workspace.py doctor
+      description: "The output of `python3 <path>/workspace.py doctor`, run in your workspace folder (find the path with `find ~/.claude/plugins -name workspace.py -path '*polyrepo*'`). It checks Python, git, the repos, peer hubs, extensions and templates. Remove anything private first."
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: polyrepo (shown by /plugin), Claude Code (`claude --version`), Python (`python3 --version`), OS
+      placeholder: polyrepo 0.1.0, Claude Code 2.1.x, Python 3.13, macOS 26
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: How many repos, which stacks, a link to a public repo that shows it.

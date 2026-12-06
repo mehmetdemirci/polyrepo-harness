@@ -1,0 +1,25 @@
+@use "tokens" as *;
+
+:root {
+  font-family: $font-stack;
+  color: $color-fg;
+  background: $color-bg;
+}
+
+body {
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.6rem;
+  margin: 0 0 $space-4;
+}
+
+h2 {
+  font-size: 1.1rem;
+  margin: $space-6 0 $space-2;
+}
+
+a {
+  color: $color-accent;
+}

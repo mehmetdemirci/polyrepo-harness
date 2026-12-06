@@ -1,0 +1,470 @@
+diff --git a/web/.gitignore b/web/.gitignore
+index 98792ba..e2aee5e 100644
+--- a/web/.gitignore
++++ b/web/.gitignore
+@@ -5,3 +5,4 @@ server/dist/
+ .idea/
+ .vscode/
+ .DS_Store
++dist-test/
+diff --git a/web/package.json b/web/package.json
+index b23f3d9..1dc11d3 100644
+--- a/web/package.json
++++ b/web/package.json
+@@ -10,7 +10,7 @@
+     "build:spa": "tsc --noEmit && vite build",
+     "build:server": "tsc -p server/tsconfig.json",
+     "start": "node server/dist/server.js",
+-    "test": "npm run build:server && node --test server/dist/app.test.js"
++    "test": "tsc -p tsconfig.test.json && node --test dist-test/seats.test.js && npm run build:server && node --test server/dist/app.test.js"
+   },
+   "dependencies": {
+     "express": "5.3.0"
+diff --git a/web/src/pages/BookPage.tsx b/web/src/pages/BookPage.tsx
+index 462a9bf..7713d74 100644
+--- a/web/src/pages/BookPage.tsx
++++ b/web/src/pages/BookPage.tsx
+@@ -6,6 +6,7 @@ import { Panel } from "../components/Panel/Panel";
+ import { Muted, Text } from "../components/Text/Text";
+ import { TextField } from "../components/TextField/TextField";
+ import { useConfig } from "../config/ConfigContext";
++import { formatSeatsLeft } from "../seats";
+ import type { Booking, TicketEvent } from "../types";
+ 
+ export function BookPage({ eventId }: { eventId: string }) {
+@@ -60,7 +61,7 @@ export function BookPage({ eventId }: { eventId: string }) {
+           <h1>{event.name}</h1>
+           <Text tone="muted">
+             {event.venue} · {formatDate(event.startsAt)} · {formatPrice(event.priceCents)} ·{" "}
+-            {event.availableSeats} seats left
++            {formatSeatsLeft(event.availableSeats)}
+           </Text>
+         </>
+       ) : (
+diff --git a/web/src/seats.test.ts b/web/src/seats.test.ts
+new file mode 100644
+index 0000000..6e14647
+--- /dev/null
++++ b/web/src/seats.test.ts
+@@ -0,0 +1,13 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { formatSeatsLeft } from "./seats.js";
++
++test("one seat is singular", () => {
++  assert.equal(formatSeatsLeft(1), "1 seat left");
++});
++
++test("other counts are plural", () => {
++  assert.equal(formatSeatsLeft(0), "0 seats left");
++  assert.equal(formatSeatsLeft(2), "2 seats left");
++  assert.equal(formatSeatsLeft(10), "10 seats left");
++});
+diff --git a/web/src/seats.ts b/web/src/seats.ts
+new file mode 100644
+index 0000000..c5052ff
+--- /dev/null
++++ b/web/src/seats.ts
+@@ -0,0 +1,3 @@
++export function formatSeatsLeft(n: number): string {
++  return n === 1 ? "1 seat left" : `${n} seats left`;
++}
+diff --git a/web/tsconfig.json b/web/tsconfig.json
+index bebe939..a286ceb 100644
+--- a/web/tsconfig.json
++++ b/web/tsconfig.json
+@@ -13,5 +13,6 @@
+     "skipLibCheck": true,
+     "noEmit": true
+   },
+-  "include": ["src"]
++  "include": ["src"],
++  "exclude": ["src/**/*.test.ts"]
+ }
+diff --git a/web/tsconfig.test.json b/web/tsconfig.test.json
+new file mode 100644
+index 0000000..f79c28a
+--- /dev/null
++++ b/web/tsconfig.test.json
+@@ -0,0 +1,16 @@
++{
++  "compilerOptions": {
++    "target": "ES2022",
++    "lib": ["ES2022"],
++    "module": "NodeNext",
++    "moduleResolution": "NodeNext",
++    "rootDir": "src",
++    "outDir": "dist-test",
++    "strict": true,
++    "noUnusedLocals": true,
++    "noUnusedParameters": true,
++    "skipLibCheck": true,
++    "types": ["node"]
++  },
++  "files": ["src/seats.ts", "src/seats.test.ts"]
++}
+diff --git a/e2e-tests/tests/ui.spec.ts b/e2e-tests/tests/ui.spec.ts
+index f899b70..3e60972 100644
+--- a/e2e-tests/tests/ui.spec.ts
++++ b/e2e-tests/tests/ui.spec.ts
+@@ -1,5 +1,5 @@
+ import { expect, test } from "@playwright/test";
+-import { uniqueEmail } from "./helpers";
++import { apiContext, listEvents, uniqueEmail } from "./helpers";
+ 
+ test("book 2 tickets in the UI and see the booking and its async notification", async ({ page }) => {
+   const email = uniqueEmail("ui");
+@@ -66,3 +66,31 @@ test("cancel a booking in the UI: the row turns cancelled and loses its Cancel b
+   await expect(row.getByTestId("booking-status")).toHaveText("cancelled");
+   await expect(row.getByTestId("cancel-booking")).toHaveCount(0);
+ });
++
++test("book page says '1 seat left' (singular) when one seat remains", async ({ page }) => {
++  const api = await apiContext();
++  let eventId: string;
++  try {
++    // Last scarce event, so it does not collide with the first-card bookings of the other UI tests.
++    const scarce = (await listEvents(api)).filter((e) => e.availableSeats >= 1 && e.availableSeats < 10).slice(-1)[0];
++    expect(scarce, "an event with 1 to 9 seats left").toBeTruthy();
++    eventId = scarce.id;
++
++    // Book all but one seat. On a rerun the event already has one seat left: nothing to book.
++    const toBook = scarce.availableSeats - 1;
++    if (toBook > 0) {
++      const res = await api.post("/api/bookings", {
++        data: { eventId, email: uniqueEmail("ui-seat"), quantity: toBook },
++      });
++      expect(res.status()).toBe(201);
++    }
++    const after = await (await api.get(`/api/events/${eventId}`)).json();
++    expect(after.availableSeats).toBe(1);
++  } finally {
++    await api.dispose();
++  }
++
++  await page.goto(`/#/book/${eventId}`);
++  await expect(page.getByText("1 seat left")).toBeVisible();
++  await expect(page.getByText("1 seats left")).toHaveCount(0);
++});
+diff --git a/admin-cli/.gitignore b/admin-cli/.gitignore
+new file mode 100644
+index 0000000..c2658d7
+--- /dev/null
++++ b/admin-cli/.gitignore
+@@ -0,0 +1 @@
++node_modules/
+diff --git a/admin-cli/README.md b/admin-cli/README.md
+new file mode 100644
+index 0000000..4b0cf3e
+--- /dev/null
++++ b/admin-cli/README.md
+@@ -0,0 +1,19 @@
++# admin-cli
++
++Support CLI: lists a customer's bookings by email, with `cancelledAt` for cancelled ones. Read-only. Requires Node >= 26, no dependencies.
++
++```sh
++node bin/admin-cli.js bookings customer@example.com
++node bin/admin-cli.js bookings customer@example.com --json
++```
++
++It calls `GET /api/bookings?email=` on the API gateway (default `http://localhost:8000`). Override with `--api-url <url>` or `ADMIN_CLI_API_URL`.
++
++Exit codes: 0 ok (including no bookings), 1 request or network error, 2 bad usage.
++
++## Test
++`npm test`. `test/stack.test.js` only runs when `ADMIN_CLI_API_URL` is set and the compose stack is up:
++
++```sh
++ADMIN_CLI_API_URL=http://localhost:8000 npm test
++```
+diff --git a/admin-cli/bin/admin-cli.js b/admin-cli/bin/admin-cli.js
+new file mode 100644
+index 0000000..39f5a96
+--- /dev/null
++++ b/admin-cli/bin/admin-cli.js
+@@ -0,0 +1,7 @@
++#!/usr/bin/env node
++import { run } from '../src/cli.js';
++
++process.exitCode = await run(process.argv.slice(2), process.env, {
++  out: (s) => process.stdout.write(s + '\n'),
++  err: (s) => process.stderr.write(s + '\n'),
++});
+diff --git a/admin-cli/package.json b/admin-cli/package.json
+new file mode 100644
+index 0000000..cd95623
+--- /dev/null
++++ b/admin-cli/package.json
+@@ -0,0 +1,12 @@
++{
++  "name": "admin-cli",
++  "version": "0.1.0",
++  "description": "Support CLI: lists a customer's bookings by email, with cancelledAt",
++  "type": "module",
++  "private": true,
++  "bin": { "admin-cli": "./bin/admin-cli.js" },
++  "engines": { "node": ">=26" },
++  "scripts": {
++    "test": "node --test"
++  }
++}
+diff --git a/admin-cli/src/cli.js b/admin-cli/src/cli.js
+new file mode 100644
+index 0000000..da1d53a
+--- /dev/null
++++ b/admin-cli/src/cli.js
+@@ -0,0 +1,93 @@
++const DEFAULT_API_URL = 'http://localhost:8000';
++// Gateway route for listing bookings; declared in api-gateway/config/settings/shared/endpoints.json.
++const BOOKINGS_PATH = '/api/bookings';
++const USAGE = 'usage: admin-cli bookings <email> [--api-url <url>] [--json]';
++
++export function parseArgs(argv, env = {}) {
++  const opts = { json: false, apiUrl: env.ADMIN_CLI_API_URL || DEFAULT_API_URL, positional: [] };
++  for (let i = 0; i < argv.length; i++) {
++    const a = argv[i];
++    if (a === '--json') opts.json = true;
++    else if (a === '--api-url') {
++      const v = argv[++i];
++      if (!v) throw new Error('--api-url needs a value');
++      opts.apiUrl = v;
++    } else if (a.startsWith('--api-url=')) opts.apiUrl = a.slice('--api-url='.length);
++    else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
++    else opts.positional.push(a);
++  }
++  return opts;
++}
++
++export function formatTable(bookings) {
++  const header = ['ID', 'EVENT', 'QTY', 'STATUS', 'CANCELLED AT'];
++  const rows = bookings.map((b) => [
++    String(b.id ?? '-'),
++    String(b.eventId ?? '-'),
++    String(b.quantity ?? '-'),
++    String(b.status ?? '-'),
++    b.cancelledAt ? String(b.cancelledAt) : '-',
++  ]);
++  const widths = header.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)));
++  const line = (r) => r.map((c, i) => c.padEnd(widths[i])).join('  ').trimEnd();
++  return [line(header), ...rows.map(line)].join('\n');
++}
++
++async function errorMessage(res) {
++  let detail = '';
++  try {
++    const body = await res.json();
++    detail = body.detail || body.title || '';
++  } catch {
++    // body was not JSON
++  }
++  return `request failed: HTTP ${res.status}${detail ? ` (${detail})` : ''}`;
++}
++
++/** Returns the process exit code. */
++export async function run(argv, env, io) {
++  let opts;
++  try {
++    opts = parseArgs(argv, env);
++  } catch (e) {
++    io.err(`${e.message}\n${USAGE}`);
++    return 2;
++  }
++  const [command, email, ...rest] = opts.positional;
++  if (command !== 'bookings' || !email || rest.length) {
++    io.err(USAGE);
++    return 2;
++  }
++
++  const url = `${opts.apiUrl.replace(/\/+$/, '')}${BOOKINGS_PATH}?email=${encodeURIComponent(email)}`;
++  let res;
++  try {
++    res = await fetch(url);
++  } catch (e) {
++    io.err(`cannot reach ${opts.apiUrl}: ${e.cause?.code ?? e.message}`);
++    return 1;
++  }
++  if (!res.ok) {
++    io.err(await errorMessage(res));
++    return 1;
++  }
++
++  const text = await res.text();
++  if (opts.json) {
++    io.out(text.trimEnd());
++    return 0;
++  }
++  let bookings;
++  try {
++    bookings = JSON.parse(text);
++  } catch {
++    io.err('unexpected response: not JSON');
++    return 1;
++  }
++  if (!Array.isArray(bookings)) {
++    io.err('unexpected response: not a list of bookings');
++    return 1;
++  }
++  io.out(bookings.length === 0 ? `No bookings for ${email}` : formatTable(bookings));
++  return 0;
++}
+diff --git a/admin-cli/test/cli.test.js b/admin-cli/test/cli.test.js
+new file mode 100644
+index 0000000..660ff01
+--- /dev/null
++++ b/admin-cli/test/cli.test.js
+@@ -0,0 +1,111 @@
++import { test, before, after } from 'node:test';
++import assert from 'node:assert/strict';
++import http from 'node:http';
++import { run } from '../src/cli.js';
++
++const BOOKINGS = [
++  { id: 'b2', eventId: 'e1', email: 'a@b.co', quantity: 2, status: 'cancelled', bookedAt: '2026-12-01T10:00:00.000Z', cancelledAt: '2026-12-02T09:30:00.000Z' },
++  { id: 'b1', eventId: 'e2', email: 'a@b.co', quantity: 1, status: 'confirmed', bookedAt: '2026-11-30T10:00:00.000Z' },
++];
++
++let server;
++let base;
++let lastUrl;
++
++before(async () => {
++  server = http.createServer((req, res) => {
++    lastUrl = req.url;
++    const email = new URL(req.url, 'http://x').searchParams.get('email');
++    res.setHeader('content-type', 'application/json');
++    if (email === 'a@b.co' || email === 'a+x@b.co') res.end(JSON.stringify(BOOKINGS));
++    else if (email === 'none@b.co') res.end('[]');
++    else if (email === 'bad') {
++      res.statusCode = 400;
++      res.setHeader('content-type', 'application/problem+json');
++      res.end(JSON.stringify({ title: 'Bad Request', detail: 'invalid email' }));
++    } else {
++      res.statusCode = 500;
++      res.end('boom');
++    }
++  });
++  await new Promise((r) => server.listen(0, '127.0.0.1', r));
++  base = `http://127.0.0.1:${server.address().port}`;
++});
++
++after(() => new Promise((r) => server.close(r)));
++
++function capture() {
++  const io = { stdout: [], stderr: [], out: (s) => io.stdout.push(s), err: (s) => io.stderr.push(s) };
++  return io;
++}
++
++test('AC-1: calls /api/bookings with the email URL-encoded and prints every booking', async () => {
++  const io = capture();
++  const code = await run(['bookings', 'a+x@b.co', '--api-url', base], {}, io);
++  assert.equal(code, 0);
++  assert.equal(lastUrl, '/api/bookings?email=a%2Bx%40b.co');
++  const text = io.stdout.join('\n');
++  for (const word of ['ID', 'b1', 'b2', 'e1', 'e2', 'cancelled', 'confirmed']) assert.match(text, new RegExp(word));
++  assert.ok(text.indexOf('b2') < text.indexOf('b1'), 'order of the response is kept (newest first)');
++});
++
++test('AC-1: the API url comes from ADMIN_CLI_API_URL when --api-url is absent', async () => {
++  const io = capture();
++  const code = await run(['bookings', 'a@b.co'], { ADMIN_CLI_API_URL: base + '/' }, io);
++  assert.equal(code, 0);
++  assert.equal(lastUrl, '/api/bookings?email=a%40b.co');
++});
++
++test('AC-2: cancelled booking shows cancelledAt, confirmed shows -', async () => {
++  const io = capture();
++  await run(['bookings', 'a@b.co', '--api-url', base], {}, io);
++  const lines = io.stdout.join('\n').split('\n');
++  const cancelled = lines.find((l) => l.startsWith('b2'));
++  const confirmed = lines.find((l) => l.startsWith('b1'));
++  assert.match(cancelled, /2026-12-02T09:30:00\.000Z$/);
++  assert.match(confirmed, /confirmed\s+-$/);
++});
++
++test('AC-2: --json prints the response body unchanged', async () => {
++  const io = capture();
++  const code = await run(['bookings', 'a@b.co', '--json', '--api-url', base], {}, io);
++  assert.equal(code, 0);
++  assert.deepEqual(JSON.parse(io.stdout.join('\n')), BOOKINGS);
++});
++
++test('AC-3: no bookings prints a message and exits 0', async () => {
++  const io = capture();
++  const code = await run(['bookings', 'none@b.co', '--api-url', base], {}, io);
++  assert.equal(code, 0);
++  assert.deepEqual(io.stdout, ['No bookings for none@b.co']);
++});
++
++test('AC-4: missing email prints usage to stderr and exits non-zero', async () => {
++  const io = capture();
++  const code = await run(['bookings', '--api-url', base], {}, io);
++  assert.notEqual(code, 0);
++  assert.match(io.stderr.join('\n'), /usage/);
++  assert.deepEqual(io.stdout, []);
++});
++
++test('AC-4: a problem-details error shows its detail and exits non-zero', async () => {
++  const io = capture();
++  const code = await run(['bookings', 'bad', '--api-url', base], {}, io);
++  assert.notEqual(code, 0);
++  assert.deepEqual(io.stderr, ['request failed: HTTP 400 (invalid email)']);
++});
++
++test('AC-4: a non-JSON error body still gives one error line', async () => {
++  const io = capture();
++  const code = await run(['bookings', 'other@b.co', '--api-url', base], {}, io);
++  assert.notEqual(code, 0);
++  assert.deepEqual(io.stderr, ['request failed: HTTP 500']);
++});
++
++test('AC-4: an unreachable API gives one error line and exits non-zero', async () => {
++  const io = capture();
++  const code = await run(['bookings', 'a@b.co', '--api-url', 'http://127.0.0.1:1'], {}, io);
++  assert.notEqual(code, 0);
++  assert.equal(io.stderr.length, 1);
++  assert.match(io.stderr[0], /cannot reach/);
++});
+diff --git a/admin-cli/test/stack.test.js b/admin-cli/test/stack.test.js
+new file mode 100644
+index 0000000..292e492
+--- /dev/null
++++ b/admin-cli/test/stack.test.js
+@@ -0,0 +1,37 @@
++// AC-5: runs the real CLI against the running compose stack.
++// Skipped unless ADMIN_CLI_API_URL points at the gateway (e.g. http://localhost:8000).
++// With ADMIN_CLI_REQUIRE_STACK=1 it fails instead of skipping, so a passing run proves it ran.
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { execFile } from 'node:child_process';
++import { promisify } from 'node:util';
++import { fileURLToPath } from 'node:url';
++
++const apiUrl = process.env.ADMIN_CLI_API_URL;
++const requireStack = process.env.ADMIN_CLI_REQUIRE_STACK === '1';
++const bin = fileURLToPath(new URL('../bin/admin-cli.js', import.meta.url));
++
++test('AC-5: a booking made and then cancelled is listed with cancelledAt', { skip: !apiUrl && !requireStack && 'ADMIN_CLI_API_URL not set' }, async () => {
++  assert.ok(apiUrl, 'ADMIN_CLI_API_URL must be set when ADMIN_CLI_REQUIRE_STACK=1');
++  const base = apiUrl.replace(/\/+$/, '');
++  const events = await (await fetch(`${base}/api/events`)).json();
++  // Cancel is refused once an event has started, so take one that is still ahead.
++  const event = events.find((e) => e.availableSeats >= 2 && new Date(e.startsAt) > new Date());
++  assert.ok(event, 'a future event with free seats exists');
++
++  const email = `admin-cli-${Date.now()}@example.com`;
++  const json = { 'content-type': 'application/json' };
++  const created = await fetch(`${base}/api/bookings`, { method: 'POST', headers: json, body: JSON.stringify({ eventId: event.id, email, quantity: 1 }) });
++  assert.equal(created.status, 201);
++  const booking = await created.json();
++  const cancelled = await fetch(`${base}/api/bookings/${booking.id}/cancel`, { method: 'POST', headers: json, body: JSON.stringify({ email }) });
++  assert.equal(cancelled.status, 200);
++  const { cancelledAt } = await cancelled.json();
++  assert.ok(cancelledAt);
++
++  const { stdout } = await promisify(execFile)(process.execPath, [bin, 'bookings', email], { env: { ...process.env, ADMIN_CLI_API_URL: apiUrl } });
++  const line = stdout.split('\n').find((l) => l.startsWith(booking.id));
++  assert.ok(line, 'the booking is listed');
++  assert.match(line, /cancelled/);
++  assert.ok(line.includes(cancelledAt), 'cancelledAt is printed');
++});

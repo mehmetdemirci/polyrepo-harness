@@ -1,0 +1,16 @@
+@use "../../styles/mixins" as *;
+@use "../../styles/tokens" as *;
+
+.list {
+  list-style: none;
+  padding: 0;
+}
+
+.item {
+  @include surface($radius-sm);
+  display: flex;
+  justify-content: space-between;
+  gap: $space-3;
+  padding: $space-2 $space-3;
+  margin-bottom: $space-2;
+}

@@ -1,0 +1,21 @@
+// Design tokens: the one place colours, spacing and radii are defined.
+$color-bg: #f7f7f8;
+$color-fg: #1d1d1f;
+$color-muted: #6b6b73;
+$color-accent: #3b5bdb;
+$color-border: #e2e2e6;
+$color-surface: #fff;
+$color-error: #c92a2a;
+$color-warning: #e67700;
+
+$space-1: 4px;
+$space-2: 8px;
+$space-3: 12px;
+$space-4: 16px;
+$space-6: 24px;
+$space-12: 48px;
+
+$radius-sm: 6px;
+$radius-md: 10px;
+$content-width: 920px;
+$font-stack: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;

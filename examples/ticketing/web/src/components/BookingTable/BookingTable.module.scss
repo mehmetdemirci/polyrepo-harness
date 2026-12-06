@@ -1,0 +1,15 @@
+@use "../../styles/tokens" as *;
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  background: $color-surface;
+
+  th,
+  td {
+    text-align: left;
+    padding: $space-2;
+    border-bottom: 1px solid $color-border;
+    font-size: 0.9rem;
+  }
+}

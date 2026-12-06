@@ -1,0 +1,13 @@
+{
+  "name": "ticketing-functional-tests",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Black-box functional tests of the ticketing system's rules, through the api-gateway",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 --test-timeout=60000"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}

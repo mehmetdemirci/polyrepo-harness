@@ -1,0 +1,18 @@
+@use "../../styles/tokens" as *;
+
+.button {
+  display: inline-block;
+  background: $color-accent;
+  color: #fff;
+  border: 0;
+  border-radius: $radius-sm;
+  padding: $space-2 14px;
+  font-size: 0.95rem;
+  cursor: pointer;
+  text-decoration: none;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+}

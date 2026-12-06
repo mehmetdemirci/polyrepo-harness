@@ -1,0 +1,34 @@
+{
+  "name": "polyrepo",
+  "displayName": "Polyrepo Harness",
+  "version": "0.1.0",
+  "description": "One map of your multi-repo system (brownfield or greenfield), a plan you approve before any code changes, evidence and an independent review before done, and lessons that become rules.",
+  "author": {
+    "name": "Mehmet Demirci",
+    "url": "https://github.com/mehmetdemirci"
+  },
+  "homepage": "https://github.com/mehmetdemirci/polyrepo-harness",
+  "repository": "https://github.com/mehmetdemirci/polyrepo-harness",
+  "license": "MIT",
+  "icon": "./.claude-plugin/icon.png",
+  "keywords": [
+    "multi-repo",
+    "polyrepo",
+    "cross-repo",
+    "microservices",
+    "brownfield",
+    "greenfield",
+    "spec-driven",
+    "guardrails",
+    "human-in-the-loop",
+    "knowledge-base",
+    "harness-engineering",
+    "context-engineering",
+    "sdlc",
+    "agents",
+    "claude-code"
+  ],
+  "network": {
+    "hosts": []
+  }
+}

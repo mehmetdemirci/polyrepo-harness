@@ -1,0 +1,106 @@
+name: demo
+
+# The demo systems in examples/: each repo's own tests, then both systems end to end. It runs when their code or
+# this file changes (not for the knowledge repos' hub pages), and by hand from the Actions tab.
+on:
+  push:
+    branches: [main]
+    paths: ["examples/**", "!examples/*/polyrepo/hub/**", ".github/workflows/demo.yml"]
+  pull_request:
+    paths: ["examples/**", "!examples/*/polyrepo/hub/**", ".github/workflows/demo.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  demo-dotnet:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [booking-api, event-publisher, notification-service]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: "10.0.x" }
+      - run: dotnet test
+        working-directory: examples/ticketing/${{ matrix.service }}
+
+  demo-gateway:
+    # Renders the KrakenD Flexible Configuration and checks it, as the image build does.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh check.sh
+        working-directory: examples/ticketing/api-gateway
+
+  demo-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: "26" }
+      - run: npm ci && npm test && npm run build
+        working-directory: examples/ticketing/web
+      - run: npm ci && npx tsc --noEmit && npx playwright test --list
+        working-directory: examples/ticketing/e2e-tests
+      - run: for f in lib/*.js test/*.js; do node --check "$f"; done
+        working-directory: examples/ticketing/functional-tests
+      - name: k6 scenarios load without running
+        working-directory: examples/ticketing/load-tests
+        run: for s in scenarios/*.js; do docker run --rm -i grafana/k6:2.4.0 inspect - < "$s" > /dev/null; done
+
+  demo-loyalty:
+    # The peer team's services (examples/loyalty): unit tests.
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [points-worker, points-api]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: "26" }
+      - run: npm ci && npm test
+        working-directory: examples/loyalty/polyrepo/${{ matrix.service }}
+
+  demo-e2e:
+    # The whole system: 9 containers behind the gateway, then the functional tests, the Playwright regression
+    # suite and, last, the k6 load scenarios against it.
+    runs-on: ubuntu-latest
+    needs: [demo-dotnet, demo-gateway, demo-web, demo-loyalty]
+    defaults:
+      run:
+        working-directory: examples/ticketing/polyrepo   # the compose file lives in the knowledge repo
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: "26" }
+      - name: Start the system
+        run: |
+          docker compose up -d --build --wait --wait-timeout 300 && exit 0
+          docker compose ps; docker compose logs --tail 50; exit 1
+      - name: Functional tests
+        working-directory: examples/ticketing/functional-tests
+        run: npm test
+      - name: Playwright
+        working-directory: examples/ticketing/e2e-tests
+        run: npm ci && npx playwright install --with-deps chromium && npx playwright test
+      - name: Peer team consumes booking.created
+        # The loyalty stack joins the ticketing network; a booking through the gateway earns points there.
+        working-directory: examples/loyalty/polyrepo
+        run: |
+          docker compose up -d --build --wait --wait-timeout 180 && sh smoke.sh && exit 0
+          docker compose logs --tail 50; exit 1
+      - name: Load tests (k6)
+        working-directory: examples/ticketing/load-tests
+        run: |
+          docker run --rm -i --network host grafana/k6:2.4.0 run - < scenarios/read.js
+          docker run --rm -i --network host grafana/k6:2.4.0 run - < scenarios/booking.js
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: examples/ticketing/e2e-tests/playwright-report
+      - name: Stop the system
+        if: always()
+        run: docker compose -f ../../loyalty/polyrepo/docker-compose.yml down -v; docker compose down -v

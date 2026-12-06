@@ -1,0 +1,10 @@
+{
+  "task": "feature-002-add-admin-cli-support-cli-listing-a-cust",
+  "verdict": "approve",
+  "at": "2026-12-04",
+  "approved_sha256": "b86196c9bd0f526fe15bf0507c7cbafbcb8e7d44136070609f4854d79026aabc",
+  "code": {
+    "admin-cli": "7a34d924c902e6c8e5bbf82ceab483560f4a8e8633096b1a65be04a7b8f145e5"
+  },
+  "reopens": 0
+}

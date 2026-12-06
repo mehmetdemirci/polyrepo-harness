@@ -1,0 +1,12 @@
+{
+  "name": "ticketing-api-gateway",
+  "port": 8000,
+  "timeout": "5s",
+  "cors": {
+    "allow_origins": ["*"],
+    "allow_methods": ["GET", "POST", "OPTIONS"],
+    "allow_headers": ["Content-Type", "X-Request-Id"],
+    "expose_headers": ["X-Request-Id"],
+    "max_age": "12h"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "EventPublisher.Worker": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "dev"
+      }
+    }
+  }
+}

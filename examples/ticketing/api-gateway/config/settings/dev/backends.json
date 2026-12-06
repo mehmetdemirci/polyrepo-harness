@@ -1,0 +1,4 @@
+{
+  "booking_api": "http://host.docker.internal:8001",
+  "notification_service": "http://host.docker.internal:8081"
+}

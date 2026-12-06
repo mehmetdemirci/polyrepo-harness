@@ -1,0 +1,7 @@
+@use "./styles/tokens" as *;
+
+.app {
+  max-width: $content-width;
+  margin: 0 auto;
+  padding: 0 $space-4 $space-12;
+}

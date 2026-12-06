@@ -1,0 +1,16 @@
+{
+  "$schema": "https://www.krakend.io/schema/v3.0/krakend.json",
+  "version": 4,
+  "name": "{{ .service.name }}",
+  "port": {{ .service.port }},
+  "timeout": "{{ .service.timeout }}",
+  "cache_ttl": "0s",
+  "output_encoding": "no-op",
+  "extra_config": {
+    {{ template "cors.tmpl" .service.cors }},
+    {{ include "logging.json" }}
+  },
+  "endpoints": [
+    {{ template "endpoints.tmpl" . }}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "BookingApi.Api": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "dev"
+      }
+    }
+  }
+}

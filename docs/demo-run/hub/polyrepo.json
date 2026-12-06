@@ -1,0 +1,81 @@
+{
+  "name": "ticketing",
+  "repos": [
+    {
+      "name": "admin-cli",
+      "path": "admin-cli",
+      "role": "Support CLI: lists a customer's bookings by email via the gateway (Node, no dependencies)",
+      "test": "docker run --rm -v \"$PWD\":/app -w /app -e ADMIN_CLI_API_URL -e ADMIN_CLI_REQUIRE_STACK node:26-alpine npm test"
+    },
+    {
+      "name": "api-gateway",
+      "role": "KrakenD edge gateway: fixed /api routes to booking-api and notification-service",
+      "path": "api-gateway",
+      "test": "sh check.sh"
+    },
+    {
+      "name": "booking-api",
+      "role": "Owns events, bookings and the booking.created outbox (.NET + MongoDB)",
+      "path": "booking-api",
+      "test": "docker run --rm -v \"$PWD\":/src -w /src mcr.microsoft.com/dotnet/sdk:10.0 dotnet test"
+    },
+    {
+      "name": "e2e-tests",
+      "role": "Playwright black-box tests against the running compose stack",
+      "path": "e2e-tests",
+      "test": "npm test"
+    },
+    {
+      "name": "event-publisher",
+      "role": "Relays the MongoDB outbox to RabbitMQ ticketing.events",
+      "path": "event-publisher",
+      "test": "dotnet test"
+    },
+    {
+      "name": "notification-service",
+      "role": "Consumes booking.created into notifications; serves GET /notifications",
+      "path": "notification-service",
+      "test": "dotnet test"
+    },
+    {
+      "name": "web",
+      "role": "React SPA + Express server: overview aggregation and /api proxy to the gateway",
+      "path": "web",
+      "test": "npm test"
+    }
+  ],
+  "gates": {
+    "enforcePlan": true
+  },
+  "peers": [
+    "../../loyalty/hub"
+  ],
+  "extensions": {
+    "verify-secrets": {
+      "required": true,
+      "command": "python3 {hub}/skills/verify-secrets/scan.py .",
+      "scope": "repo"
+    },
+    "verify-e2e": {
+      "required": true,
+      "command": "docker compose -p ticketing-verify up -d --build --wait && cd e2e-tests && npm run test:api && npm run test:ui",
+      "scope": "workspace"
+    },
+    "no-magic-strings": {
+      "required": false
+    }
+  },
+  "templates": {
+    "version": "0.1.0",
+    "files": {
+      "workflow.md": "8365cc5a46997b32",
+      "tasks/_template/README.md": "dcd60a6e02429cac",
+      "tasks/_template/intent.md": "7940faf157d6d0fb",
+      "tasks/_template/plan.md": "abd4f39f6506a12e",
+      "tasks/_template/spec.md": "858659cc196b382c",
+      "tasks/_template/verify.md": "4af74ebff2a64f9d",
+      "CLAUDE.md": "556caa56af9e505f",
+      "AGENTS.md": "f21571468daa8d00"
+    }
+  }
+}

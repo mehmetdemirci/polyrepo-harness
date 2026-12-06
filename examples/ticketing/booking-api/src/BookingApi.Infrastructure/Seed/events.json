@@ -1,0 +1,551 @@
+[
+  {
+    "id": "evt-harbor-lights",
+    "name": "Harbor Lights Orchestra",
+    "venue": "Riverside Hall",
+    "daysFromNow": 7,
+    "capacity": 500,
+    "availableSeats": 500,
+    "priceCents": 4500
+  },
+  {
+    "id": "evt-neon-garden",
+    "name": "Neon Garden Live",
+    "venue": "The Warehouse",
+    "daysFromNow": 10,
+    "capacity": 300,
+    "availableSeats": 300,
+    "priceCents": 3500
+  },
+  {
+    "id": "evt-quiet-strings",
+    "name": "Quiet Strings: Acoustic Night",
+    "venue": "Old Library Courtyard",
+    "daysFromNow": 12,
+    "capacity": 80,
+    "availableSeats": 4,
+    "priceCents": 2500
+  },
+  {
+    "id": "evt-summit-jazz",
+    "name": "Summit Jazz Quartet",
+    "venue": "Blue Room",
+    "daysFromNow": 18,
+    "capacity": 150,
+    "availableSeats": 150,
+    "priceCents": 3000
+  },
+  {
+    "id": "evt-city-symphony",
+    "name": "City Symphony: New Works",
+    "venue": "Central Concert Hall",
+    "daysFromNow": 25,
+    "capacity": 900,
+    "availableSeats": 900,
+    "priceCents": 6000
+  },
+  {
+    "id": "evt-copper-kites",
+    "name": "Copper Kites",
+    "venue": "Blue Room",
+    "daysFromNow": 27,
+    "capacity": 150,
+    "availableSeats": 2,
+    "priceCents": 1500
+  },
+  {
+    "id": "evt-midnight-tram",
+    "name": "Midnight Tram",
+    "venue": "Riverside Hall",
+    "daysFromNow": 29,
+    "capacity": 500,
+    "availableSeats": 500,
+    "priceCents": 5200
+  },
+  {
+    "id": "evt-saltwater-choir",
+    "name": "Saltwater Choir",
+    "venue": "Glasshouse Stage",
+    "daysFromNow": 31,
+    "capacity": 120,
+    "availableSeats": 120,
+    "priceCents": 3900
+  },
+  {
+    "id": "evt-velvet-static",
+    "name": "Velvet Static",
+    "venue": "Central Concert Hall",
+    "daysFromNow": 33,
+    "capacity": 900,
+    "availableSeats": 900,
+    "priceCents": 2600
+  },
+  {
+    "id": "evt-the-orchard-trio",
+    "name": "The Orchard Trio",
+    "venue": "The Warehouse",
+    "daysFromNow": 35,
+    "capacity": 300,
+    "availableSeats": 300,
+    "priceCents": 6300
+  },
+  {
+    "id": "evt-paper-lanterns",
+    "name": "Paper Lanterns",
+    "venue": "North Pier Pavilion",
+    "daysFromNow": 37,
+    "capacity": 650,
+    "availableSeats": 650,
+    "priceCents": 5000
+  },
+  {
+    "id": "evt-northbound-brass",
+    "name": "Northbound Brass",
+    "venue": "Dockside Arena",
+    "daysFromNow": 39,
+    "capacity": 2400,
+    "availableSeats": 2400,
+    "priceCents": 3700
+  },
+  {
+    "id": "evt-lumen-ensemble",
+    "name": "Lumen Ensemble",
+    "venue": "Old Library Courtyard",
+    "daysFromNow": 41,
+    "capacity": 80,
+    "availableSeats": 80,
+    "priceCents": 2400
+  },
+  {
+    "id": "evt-hollow-pines",
+    "name": "Hollow Pines",
+    "venue": "Cellar 54",
+    "daysFromNow": 43,
+    "capacity": 60,
+    "availableSeats": 60,
+    "priceCents": 6100
+  },
+  {
+    "id": "evt-marigold-strings",
+    "name": "Marigold Strings",
+    "venue": "Lantern Theatre",
+    "daysFromNow": 45,
+    "capacity": 220,
+    "availableSeats": 2,
+    "priceCents": 4800
+  },
+  {
+    "id": "evt-static-bloom",
+    "name": "Static Bloom",
+    "venue": "Blue Room",
+    "daysFromNow": 47,
+    "capacity": 150,
+    "availableSeats": 150,
+    "priceCents": 3500
+  },
+  {
+    "id": "evt-the-long-weekends",
+    "name": "The Long Weekends",
+    "venue": "Riverside Hall",
+    "daysFromNow": 49,
+    "capacity": 500,
+    "availableSeats": 500,
+    "priceCents": 2200
+  },
+  {
+    "id": "evt-ember-ash",
+    "name": "Ember & Ash",
+    "venue": "Glasshouse Stage",
+    "daysFromNow": 51,
+    "capacity": 120,
+    "availableSeats": 120,
+    "priceCents": 5900
+  },
+  {
+    "id": "evt-silver-thread-quartet",
+    "name": "Silver Thread Quartet",
+    "venue": "Central Concert Hall",
+    "daysFromNow": 53,
+    "capacity": 900,
+    "availableSeats": 900,
+    "priceCents": 4600
+  },
+  {
+    "id": "evt-coastline-radio",
+    "name": "Coastline Radio",
+    "venue": "The Warehouse",
+    "daysFromNow": 55,
+    "capacity": 300,
+    "availableSeats": 300,
+    "priceCents": 3300
+  },
+  {
+    "id": "evt-fable-street-band",
+    "name": "Fable Street Band",
+    "venue": "North Pier Pavilion",
+    "daysFromNow": 57,
+    "capacity": 650,
+    "availableSeats": 650,
+    "priceCents": 2000
+  },
+  {
+    "id": "evt-granite-hearts",
+    "name": "Granite Hearts",
+    "venue": "Dockside Arena",
+    "daysFromNow": 59,
+    "capacity": 2400,
+    "availableSeats": 2400,
+    "priceCents": 5700
+  },
+  {
+    "id": "evt-moonlit-reeds",
+    "name": "Moonlit Reeds",
+    "venue": "Old Library Courtyard",
+    "daysFromNow": 61,
+    "capacity": 80,
+    "availableSeats": 80,
+    "priceCents": 4400
+  },
+  {
+    "id": "evt-the-polaroids",
+    "name": "The Polaroids",
+    "venue": "Cellar 54",
+    "daysFromNow": 63,
+    "capacity": 60,
+    "availableSeats": 2,
+    "priceCents": 3100
+  },
+  {
+    "id": "evt-driftwood-duo",
+    "name": "Driftwood Duo",
+    "venue": "Lantern Theatre",
+    "daysFromNow": 65,
+    "capacity": 220,
+    "availableSeats": 220,
+    "priceCents": 1800
+  },
+  {
+    "id": "evt-aurora-brass-band",
+    "name": "Aurora Brass Band",
+    "venue": "Blue Room",
+    "daysFromNow": 67,
+    "capacity": 150,
+    "availableSeats": 150,
+    "priceCents": 5500
+  },
+  {
+    "id": "evt-kettle-drum-collective",
+    "name": "Kettle Drum Collective",
+    "venue": "Riverside Hall",
+    "daysFromNow": 69,
+    "capacity": 500,
+    "availableSeats": 500,
+    "priceCents": 4200
+  },
+  {
+    "id": "evt-blue-hour-singers",
+    "name": "Blue Hour Singers",
+    "venue": "Glasshouse Stage",
+    "daysFromNow": 71,
+    "capacity": 120,
+    "availableSeats": 120,
+    "priceCents": 2900
+  },
+  {
+    "id": "evt-cedar-smoke",
+    "name": "Cedar & Smoke",
+    "venue": "Central Concert Hall",
+    "daysFromNow": 73,
+    "capacity": 900,
+    "availableSeats": 900,
+    "priceCents": 1600
+  },
+  {
+    "id": "evt-open-window",
+    "name": "Open Window",
+    "venue": "The Warehouse",
+    "daysFromNow": 75,
+    "capacity": 300,
+    "availableSeats": 300,
+    "priceCents": 5300
+  },
+  {
+    "id": "evt-tidal-organ-works",
+    "name": "Tidal Organ Works",
+    "venue": "North Pier Pavilion",
+    "daysFromNow": 77,
+    "capacity": 650,
+    "availableSeats": 650,
+    "priceCents": 4000
+  },
+  {
+    "id": "evt-the-night-ferry",
+    "name": "The Night Ferry",
+    "venue": "Dockside Arena",
+    "daysFromNow": 79,
+    "capacity": 2400,
+    "availableSeats": 2400,
+    "priceCents": 2700
+  },
+  {
+    "id": "evt-wildflower-choir",
+    "name": "Wildflower Choir",
+    "venue": "Old Library Courtyard",
+    "daysFromNow": 81,
+    "capacity": 80,
+    "availableSeats": 2,
+    "priceCents": 6400
+  },
+  {
+    "id": "evt-signal-fires",
+    "name": "Signal Fires",
+    "venue": "Cellar 54",
+    "daysFromNow": 83,
+    "capacity": 60,
+    "availableSeats": 60,
+    "priceCents": 5100
+  },
+  {
+    "id": "evt-vesper-strings",
+    "name": "Vesper Strings",
+    "venue": "Lantern Theatre",
+    "daysFromNow": 85,
+    "capacity": 220,
+    "availableSeats": 220,
+    "priceCents": 3800
+  },
+  {
+    "id": "evt-lighthouse-keepers",
+    "name": "Lighthouse Keepers",
+    "venue": "Blue Room",
+    "daysFromNow": 87,
+    "capacity": 150,
+    "availableSeats": 150,
+    "priceCents": 2500
+  },
+  {
+    "id": "evt-neon-coast",
+    "name": "Neon Coast",
+    "venue": "Riverside Hall",
+    "daysFromNow": 89,
+    "capacity": 500,
+    "availableSeats": 500,
+    "priceCents": 6200
+  },
+  {
+    "id": "evt-juniper-jazz-five",
+    "name": "Juniper Jazz Five",
+    "venue": "Glasshouse Stage",
+    "daysFromNow": 91,
+    "capacity": 120,
+    "availableSeats": 120,
+    "priceCents": 4900
+  },
+  {
+    "id": "evt-echo-valley",
+    "name": "Echo Valley",
+    "venue": "Central Concert Hall",
+    "daysFromNow": 93,
+    "capacity": 900,
+    "availableSeats": 900,
+    "priceCents": 3600
+  },
+  {
+    "id": "evt-the-quiet-engines",
+    "name": "The Quiet Engines",
+    "venue": "The Warehouse",
+    "daysFromNow": 95,
+    "capacity": 300,
+    "availableSeats": 300,
+    "priceCents": 2300
+  },
+  {
+    "id": "evt-harborline",
+    "name": "Harborline",
+    "venue": "North Pier Pavilion",
+    "daysFromNow": 97,
+    "capacity": 650,
+    "availableSeats": 650,
+    "priceCents": 6000
+  },
+  {
+    "id": "evt-sundial-orchestra",
+    "name": "Sundial Orchestra",
+    "venue": "Dockside Arena",
+    "daysFromNow": 99,
+    "capacity": 2400,
+    "availableSeats": 2,
+    "priceCents": 4700
+  },
+  {
+    "id": "evt-paper-boats",
+    "name": "Paper Boats",
+    "venue": "Old Library Courtyard",
+    "daysFromNow": 101,
+    "capacity": 80,
+    "availableSeats": 80,
+    "priceCents": 3400
+  },
+  {
+    "id": "evt-riverbend-bluegrass",
+    "name": "Riverbend Bluegrass",
+    "venue": "Cellar 54",
+    "daysFromNow": 103,
+    "capacity": 60,
+    "availableSeats": 60,
+    "priceCents": 2100
+  },
+  {
+    "id": "evt-morning-star-gospel",
+    "name": "Morning Star Gospel",
+    "venue": "Lantern Theatre",
+    "daysFromNow": 105,
+    "capacity": 220,
+    "availableSeats": 220,
+    "priceCents": 5800
+  },
+  {
+    "id": "evt-crimson-tide-big-band",
+    "name": "Crimson Tide Big Band",
+    "venue": "Blue Room",
+    "daysFromNow": 107,
+    "capacity": 150,
+    "availableSeats": 150,
+    "priceCents": 4500
+  },
+  {
+    "id": "evt-starling-sisters",
+    "name": "Starling Sisters",
+    "venue": "Riverside Hall",
+    "daysFromNow": 109,
+    "capacity": 500,
+    "availableSeats": 500,
+    "priceCents": 3200
+  },
+  {
+    "id": "evt-the-avenue-players",
+    "name": "The Avenue Players",
+    "venue": "Glasshouse Stage",
+    "daysFromNow": 111,
+    "capacity": 120,
+    "availableSeats": 120,
+    "priceCents": 1900
+  },
+  {
+    "id": "evt-lowland-folk-revival",
+    "name": "Lowland Folk Revival",
+    "venue": "Central Concert Hall",
+    "daysFromNow": 113,
+    "capacity": 900,
+    "availableSeats": 900,
+    "priceCents": 5600
+  },
+  {
+    "id": "evt-polar-night-ambient",
+    "name": "Polar Night Ambient",
+    "venue": "The Warehouse",
+    "daysFromNow": 115,
+    "capacity": 300,
+    "availableSeats": 300,
+    "priceCents": 4300
+  },
+  {
+    "id": "evt-brightwater",
+    "name": "Brightwater",
+    "venue": "North Pier Pavilion",
+    "daysFromNow": 117,
+    "capacity": 650,
+    "availableSeats": 2,
+    "priceCents": 3000
+  },
+  {
+    "id": "evt-cobalt-club-sessions",
+    "name": "Cobalt Club Sessions",
+    "venue": "Dockside Arena",
+    "daysFromNow": 119,
+    "capacity": 2400,
+    "availableSeats": 2400,
+    "priceCents": 1700
+  },
+  {
+    "id": "evt-the-gilded-reeds",
+    "name": "The Gilded Reeds",
+    "venue": "Old Library Courtyard",
+    "daysFromNow": 121,
+    "capacity": 80,
+    "availableSeats": 80,
+    "priceCents": 5400
+  },
+  {
+    "id": "evt-overpass-hip-hop-showcase",
+    "name": "Overpass Hip-Hop Showcase",
+    "venue": "Cellar 54",
+    "daysFromNow": 123,
+    "capacity": 60,
+    "availableSeats": 60,
+    "priceCents": 4100
+  },
+  {
+    "id": "evt-sea-glass-quartet",
+    "name": "Sea Glass Quartet",
+    "venue": "Lantern Theatre",
+    "daysFromNow": 125,
+    "capacity": 220,
+    "availableSeats": 220,
+    "priceCents": 2800
+  },
+  {
+    "id": "evt-firefly-lullabies-family-show",
+    "name": "Firefly Lullabies (family show)",
+    "venue": "Blue Room",
+    "daysFromNow": 127,
+    "capacity": 150,
+    "availableSeats": 150,
+    "priceCents": 1500
+  },
+  {
+    "id": "evt-cathedral-bells-recital",
+    "name": "Cathedral Bells Recital",
+    "venue": "Riverside Hall",
+    "daysFromNow": 129,
+    "capacity": 500,
+    "availableSeats": 500,
+    "priceCents": 5200
+  },
+  {
+    "id": "evt-neon-garden-encore",
+    "name": "Neon Garden: Encore",
+    "venue": "Glasshouse Stage",
+    "daysFromNow": 131,
+    "capacity": 120,
+    "availableSeats": 120,
+    "priceCents": 3900
+  },
+  {
+    "id": "evt-harbor-lights-summer-gala",
+    "name": "Harbor Lights: Summer Gala",
+    "venue": "Central Concert Hall",
+    "daysFromNow": 133,
+    "capacity": 900,
+    "availableSeats": 900,
+    "priceCents": 2600
+  },
+  {
+    "id": "evt-rooftop-strings",
+    "name": "Rooftop Strings",
+    "venue": "The Warehouse",
+    "daysFromNow": 135,
+    "capacity": 300,
+    "availableSeats": 2,
+    "priceCents": 6300
+  },
+  {
+    "id": "evt-second-line-brass",
+    "name": "Second Line Brass",
+    "venue": "North Pier Pavilion",
+    "daysFromNow": 137,
+    "capacity": 650,
+    "availableSeats": 650,
+    "priceCents": 5000
+  }
+]

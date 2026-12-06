@@ -1,0 +1,15 @@
+@use "../../styles/tokens" as *;
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: $space-1;
+  font-size: 0.9rem;
+}
+
+.input {
+  padding: $space-2;
+  border: 1px solid $color-border;
+  border-radius: $radius-sm;
+  font-size: 1rem;
+}

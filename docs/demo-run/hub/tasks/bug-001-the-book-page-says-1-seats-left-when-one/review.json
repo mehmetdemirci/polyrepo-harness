@@ -1,0 +1,11 @@
+{
+  "task": "bug-001-the-book-page-says-1-seats-left-when-one",
+  "verdict": "approve",
+  "at": "2026-12-04",
+  "approved_sha256": "27b86b2f332a2aef220c1e56775f8d75401e5be768b3e50b48fba8e97f491eb4",
+  "code": {
+    "web": "ad45ba029961ba88afd9c06ccafb8cdd7435494bea46ac3696c6daf7da1848e6",
+    "e2e-tests": "3ea414893de08f353449ed5b545a9caf8c969f8f6b9484ed6a7f50cd30f033e7"
+  },
+  "reopens": 0
+}

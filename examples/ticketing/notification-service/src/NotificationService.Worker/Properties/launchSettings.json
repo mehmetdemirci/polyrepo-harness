@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "NotificationService.Worker": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "dev"
+      }
+    }
+  }
+}

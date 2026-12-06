@@ -1,0 +1,17 @@
+{
+  "name": "ticketing-e2e-tests",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "test": "playwright test",
+    "test:api": "playwright test tests/api.spec.ts tests/rate-limit.spec.ts",
+    "test:ui": "playwright test tests/ui.spec.ts",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2"
+  }
+}

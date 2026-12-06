@@ -1,0 +1,17 @@
+{
+  "name": "points-api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Loyalty points balance API",
+  "scripts": {
+    "start": "node src/main.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "mongodb": "7.9.1"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}

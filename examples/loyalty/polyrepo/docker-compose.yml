@@ -1,0 +1,39 @@
+# Loyalty team: points-worker and points-api, with their own MongoDB. The worker joins the ticketing demo's
+# network to reach its RabbitMQ, so start the ticketing stack first.
+name: loyalty-demo
+
+services:
+  points-mongo:
+    image: mongo:9.0
+    ports: ["127.0.0.1:27018:27017"]
+    volumes: [points-data:/data/db]
+
+  points-worker:
+    build: ./points-worker
+    restart: unless-stopped
+    environment:
+      MONGO_URI: mongodb://points-mongo:27017
+      RABBITMQ_URI: amqp://guest:guest@rabbitmq:5672/
+    depends_on: [points-mongo]
+    networks: [default, ticketing]
+
+  points-api:
+    build: ./points-api
+    restart: unless-stopped
+    environment:
+      PORT: "8101"
+      MONGO_URI: mongodb://points-mongo:27017
+    ports: ["127.0.0.1:8101:8101"]
+    depends_on: [points-mongo]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8101/healthz"]
+      interval: 3s
+      retries: 40
+
+networks:
+  ticketing:
+    external: true
+    name: ${TICKETING_NETWORK:-ticketing-demo_default}  # another ticketing compose project: set TICKETING_NETWORK
+
+volumes:
+  points-data:

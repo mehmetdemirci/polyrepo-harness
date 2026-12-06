@@ -1,0 +1,189 @@
+diff --git a/hub/rules.md b/hub/rules.md
+index a0c534f..6965617 100644
+--- a/hub/rules.md
++++ b/hub/rules.md
+@@ -10,3 +10,8 @@ Only what the code or a finished task proved, each with its source. `/polyrepo:c
+ 
+ ## Conventions
+ <!-- Naming, branching, commits, testing, error handling: only what the code doesn't already make obvious. -->
++- A UI acceptance criterion is proved by a Playwright test that fails before the fix and runs in the required `verify-e2e` check (a spec the check runs, e.g. `e2e-tests/tests/ui.spec.ts`), never by someone looking at the page: a manual look blocks close and forces a re-approval. · source: tasks/bug-001-the-book-page-says-1-seats-left-when-one (L-006)
++
++<!-- extension:no-magic-strings -->
++- **No magic strings for shared names.** A route path, event routing key, exchange, queue or collection name, status value or configuration key that the code uses in more than one place, or that another repo also uses, is a named constant (or a configuration entry) in that repo, and the code refers to it. A new repeated literal for one of these is a review finding: name the constant, and cite where the other repos declare the same value. (Extension `no-magic-strings`.)
++<!-- /extension:no-magic-strings -->
+diff --git a/hub/services/admin-cli.md b/hub/services/admin-cli.md
+new file mode 100644
+index 0000000..c33776c
+--- /dev/null
++++ b/hub/services/admin-cli.md
+@@ -0,0 +1,55 @@
++---
++repo: admin-cli
++analyzed_commit: 269b7070faa9f151b21a41405b6c095cd215af14
++analyzed_at: 2026-12-04
++role: Read-only support CLI that lists a customer's bookings by email, including cancelledAt, through the API gateway
++publishes:
++consumes:
++http:
++calls: api-gateway
++owns_data:
++reads_data:
++---
++<!-- Front matter lists are comma separated and must match the sections below; query.py answers cross-repo questions from them. -->
++
++# admin-cli
++
++**Role:** `admin-cli bookings <email>` calls `GET /api/bookings?email=` on the gateway and prints a table (or raw JSON), with `cancelledAt` for cancelled bookings. Exposes nothing (`src/cli.js:3,62`).
++**Stack:** Node >=26, ES modules, zero dependencies, `node:test` (`package.json`).
++
++## Build, run, test
++- Install: nothing to install (no dependencies).
++- Run: `node bin/admin-cli.js bookings <email> [--api-url <url>] [--json]` (`README.md:6-7`, `src/cli.js:4`).
++- Test: `npm test` (`node --test`, `package.json:10`). Single test: `node --test --test-name-pattern=<name> test/cli.test.js`.
++- Stack test: `test/stack.test.js` is skipped unless `ADMIN_CLI_API_URL` is set; with `ADMIN_CLI_REQUIRE_STACK=1` it fails instead of skipping (`test/stack.test.js:3,14`). It needs the compose stack up.
++- No Dockerfile or CI file in the repo. [TBD: where CI runs the tests; the earlier plan said CI runs Node 26 like web.]
++
++## Gotchas for agents
++- Exit codes: 0 ok (also when there are no bookings), 1 request or network error, 2 bad usage (`src/cli.js:53-60,67-72`, `README.md:12`).
++- Default API URL is `http://localhost:8000`; `ADMIN_CLI_API_URL` overrides it, `--api-url` wins over both (`src/cli.js:1,7`). Trailing slashes are stripped (`src/cli.js:62`).
++- The email is sent as given, only URL-encoded; no trim or lower-casing (unlike web's overview) (`src/cli.js:62`).
++- No auth header is sent (`src/cli.js:65`). [TBD: whether the gateway route requires auth; see `api-gateway/config/settings/shared/endpoints.json`.]
++- Table columns read `id`, `eventId`, `quantity`, `status`, `cancelledAt`; missing fields print `-`. Response order is kept (`src/cli.js:22-33`). These field names are a contract with the booking service via the gateway.
++- `--json` prints the body unchanged and does not validate it, so a non-list 200 body still exits 0; only the table mode checks it is a JSON array (`src/cli.js:75-90`).
++- Errors read RFC 7807 `detail` or `title` from the body; non-JSON bodies give just `HTTP <status>` (`src/cli.js:36-45`).
++- The AC-5 stack test creates then cancels a booking on a future event through `/api/bookings` and `/api/bookings/{id}/cancel`, so it writes data in the stack (`test/stack.test.js:17-30`).
++
++## Exposes
++- CLI command `admin-cli bookings <email>` (`bin` in `package.json:7`). No HTTP, no events published.
++
++## Consumes
++- api-gateway over HTTP: `GET /api/bookings?email=` (`src/cli.js:3,62`). The route is declared in `api-gateway/config/settings/shared/endpoints.json` per the code comment (`src/cli.js:2`), not verified from this repo.
++- The stack test also calls `GET /api/events`, `POST /api/bookings`, `POST /api/bookings/{id}/cancel` (`test/stack.test.js:17-27`).
++- No broker or database.
++
++## Data
++None owned or read. The CLI holds no state.
++
++## Configuration
++- Env: `ADMIN_CLI_API_URL` (`src/cli.js:7`). Test-only: `ADMIN_CLI_REQUIRE_STACK`.
++- Flags: `--api-url`, `--json` (`src/cli.js:6-20`).
++
++## Entry points
++- `bin/admin-cli.js` (process main, wires stdout/stderr and exit code)
++- `src/cli.js` (`parseArgs`, `formatTable`, `run`)
++- `test/cli.test.js` (unit tests against a local fake server), `test/stack.test.js`
+diff --git a/hub/services/e2e-tests.md b/hub/services/e2e-tests.md
+index 5543019..df8b476 100644
+--- a/hub/services/e2e-tests.md
++++ b/hub/services/e2e-tests.md
+@@ -1,6 +1,6 @@
+ ---
+ repo: e2e-tests
+-analyzed_commit: 651d157e6e3c787779cdf21b6fd9b6b89a51de3c
++analyzed_commit: 0a65bdfea7b6e6f831edc98dcf0115566d997327
+ analyzed_at: 2026-12-04
+ role: Playwright end-to-end test suite run from the host against the running ticketing stack; exposes nothing
+ publishes:
+@@ -34,6 +34,7 @@ reads_data:
+ - Contract assertions: 409 problem `title` "Not enough seats"; 400 problem `errors.quantity`; valid quantity 1..10 (0, -1, 11 rejected) (`tests/api.spec.ts:72-87`). Overview body has `degraded`, `bookings[]`, `notifications[]` with `bookingId` (`tests/web-server.spec.ts:53-55`).
+ - Cancel contract (`POST /api/bookings/{id}/cancel`, body `{email}`): 200 with `status: "cancelled"` and `cancelledAt` string; seats are restored; wrong email -> 404; second cancel -> 409; missing email -> 400; cancelled booking stays in `GET /api/bookings?email=` with status cancelled (`tests/api.spec.ts:111-133`). Bookings use `status: "confirmed"` (`tests/api.spec.ts:51`).
+ - UI relies on `data-testid` attributes (event-card, event-name, book-button, email-input, quantity-input, submit-booking, booking-confirmation, booking-id, nav-my-bookings, overview-email-input, load-overview, booking-row (+ `data-booking-id`), booking-status, cancel-booking, notification-row) (`tests/ui.spec.ts:8-67`); renaming them in the web repo breaks tests. UI cancel expects status text "confirmed" then "cancelled" and the Cancel button removed (`tests/ui.spec.ts:63-67`).
++- The singular-label UI test ("1 seat left") books all but one seat of the LAST event with 1 to 9 seats left, then expects exactly "1 seat left" and no "1 seats left" on `/#/book/<id>`. It consumes seats and is rerun-safe only because a rerun finds one seat left and books nothing (`tests/ui.spec.ts:70-95`). It relies on the web label from `web/src/seats.ts`.
+ - CI retries 1 when `CI` is set; no CI workflow in this repo [TBD].
+ 
+ ## Exposes
+@@ -45,7 +46,7 @@ Via api-gateway (`API_URL`, KrakenD):
+ 
+ Via web-server (`BASE_URL`):
+ - GET /health, GET / (SPA, expects `<div id="root">`), GET /api/me/overview?email=, /api proxy passthrough (`tests/web-server.spec.ts`)
+-- Browser UI flows: book + notification, and cancel booking from My bookings (`tests/ui.spec.ts:4,45`)
++- Browser UI flows: book + notification, cancel booking from My bookings, and the book page's singular "1 seat left" label (`tests/ui.spec.ts:4,45,70`). The last one also calls `GET /api/events`, `GET /api/events/{id}` and `POST /api/bookings` through the gateway.
+ 
+ ## Data
+ None owned or read directly; all access is over HTTP.
+diff --git a/hub/services/event-publisher.md b/hub/services/event-publisher.md
+index f28a6d8..2000636 100644
+--- a/hub/services/event-publisher.md
++++ b/hub/services/event-publisher.md
+@@ -33,7 +33,7 @@ reads_data: outbox
+ - Ordering is per partition key only (the concert's event id) and per priority, with no global order. Sort is priority DESC, createdAt ASC, `_id` ASC (MongoOutboxStore.cs:21).
+ - The payload becomes the message body unchanged, as relaxed extended JSON. It must contain only strings and integers (MongoOutboxStore.cs:55-57).
+ - Backlog alert: an Error log with EventId 5001 `OutboxBacklogAlert` at or above `Outbox:BacklogAlertThreshold`. 0 disables it. `/health/ready` reports Degraded in that state (README.md:54-57).
+-- Partition computation (`Murmur3_32(partitionKey) % PartitionCount`, default 64) lives in the writer. Confirmed in booking-api (src/BookingApi.Application/Partitioning/Partitioner.cs:12, Infrastructure/OutboxOptions.cs:13).
++- Partition computation (`Murmur3_32(partitionKey) % PartitionCount`, default 64) lives in the writer. Confirmed in booking-api (booking-api/src/BookingApi.Application/Partitioning/Partitioner.cs, booking-api/src/BookingApi.Infrastructure/OutboxOptions.cs).
+ - The full list of event types and payload schemas is not defined here, because `type` is copied from outbox documents. Only `booking.created` appears, as a README example. [TBD: list the types booking-api writes]
+ 
+ ## Exposes
+diff --git a/hub/services/web.md b/hub/services/web.md
+index 518a88f..0d4d1b9 100644
+--- a/hub/services/web.md
++++ b/hub/services/web.md
+@@ -1,6 +1,6 @@
+ ---
+ repo: web
+-analyzed_commit: 72faadd8bc4523c4fab40d4557595102e1c3bc2f
++analyzed_commit: c83c5a48dc7fe9ab72f92a259a3390f71dbaa585
+ analyzed_at: 2026-12-04
+ role: React SPA plus Express server that aggregates a per-user overview and proxies /api/* to the API gateway
+ publishes:
+@@ -22,7 +22,8 @@ reads_data:
+ - Dev: `npm run dev:server` (builds the server, runs it on :3000 with `APP_ENV=dev`), then `npm run dev` (Vite on :5173, proxies `/api` to :3000) (`vite.config.ts`).
+ - Build: `npm run build` (SPA to `dist/`, server to `server/dist/`).
+ - Start: `npm start`.
+-- Test: `npm test` builds the server and runs `node --test server/dist/app.test.js`. For a single test, build first and then pass `--test-name-pattern=<name>` to node on that file. The test runner can't be invoked on the .ts source.
++- Test: `npm test` runs three steps (`package.json:13`): `tsc -p tsconfig.test.json` and `node --test dist-test/seats.test.js` (SPA unit tests), then it builds the server and runs `node --test server/dist/app.test.js`. For a single test, build first and then pass `--test-name-pattern=<name>` to node on the compiled file. The test runner can't be invoked on the .ts source.
++- SPA unit tests: `src/**/*.test.ts` are excluded from `tsconfig.json`; `tsconfig.test.json` compiles only the files listed in its `files` array (`src/seats.ts`, `src/seats.test.ts`) into git-ignored `dist-test/`. A new SPA test file must be added to that list and to the `npm test` command.
+ - Docker: multi-stage `Dockerfile`; `npm run build && npm test` run inside the image build, and the final image drops `*.test.js`.
+ 
+ ## Gotchas for agents
+@@ -36,6 +37,7 @@ reads_data:
+ - The SPA's error parser accepts RFC 7807 problem details or `{error}` (`src/api.ts:17`). Downstream services must keep one of those shapes.
+ - Cancel is a plain proxied call, so the cancel endpoint on the gateway must accept `POST /bookings/{id}/cancel` with body `{email}` and return the Booking (`src/api.ts:33-37`). The SPA ignores the response body and reloads the overview (`src/pages/MyBookingsPage.tsx:39-46`).
+ - The Cancel button shows only when `status === "confirmed"`; the status strings `confirmed` and `cancelled` are a contract with the booking service (`src/components/BookingTable/BookingTable.tsx:30`, `src/types.ts:18`). All Cancel buttons are disabled while one cancel is in flight (`BookingTable.tsx:33`).
++- The book page renders the seat count through `formatSeatsLeft` in `src/seats.ts`: exactly 1 gives "1 seat left", everything else "N seats left" (`src/pages/BookPage.tsx:64`). The e2e-tests UI test asserts that text.
+ - The server trims and lower-cases emails only in the overview; cancel sends `booking.email` as stored, untouched (`MyBookingsPage.tsx:39`).
+ - The gateway payload shapes (events, bookings, notifications) are only typed in `src/types.ts` (`Booking.cancelledAt?` is optional, set only on cancelled bookings, `src/types.ts:20`); the server treats the lists as `unknown[]`. [TBD: the contracts are owned by api-gateway and the services behind it.]
+ 
+diff --git a/hub/system/ecosystem.md b/hub/system/ecosystem.md
+index e5ce33e..25ed777 100644
+--- a/hub/system/ecosystem.md
++++ b/hub/system/ecosystem.md
+@@ -6,6 +6,7 @@
+ <!-- Generated by `query.py graph --write` from the service pages; don't edit by hand. -->
+ ```mermaid
+ flowchart LR
++  r_admin_cli["admin-cli"]
+   r_api_gateway["api-gateway"]
+   r_booking_api["booking-api"]
+   e_booking_created{{"booking.created"}}
+@@ -17,6 +18,12 @@ flowchart LR
+   r_notification_service["notification-service"]
+   d_notifications[("notifications")]
+   r_web["web"]
++  d_points[("points")]
++  subgraph loyalty["loyalty"]
++    r_loyalty_points_api["points-api"]
++    r_loyalty_points_worker["points-worker"]
++  end
++  r_admin_cli --> r_api_gateway
+   r_api_gateway --> r_booking_api
+   r_api_gateway --> r_notification_service
+   r_booking_api -->|publishes| e_booking_created
+@@ -30,6 +37,9 @@ flowchart LR
+   e_booking_created -->|consumes| r_notification_service
+   r_notification_service ---|owns| d_notifications
+   r_web --> r_api_gateway
++  d_points -.->|reads| r_loyalty_points_api
++  e_booking_created -->|consumes| r_loyalty_points_worker
++  r_loyalty_points_worker ---|owns| d_points
+ ```
+ <!-- /polyrepo:graph -->
+ 
+@@ -40,6 +50,7 @@ flowchart LR
+ | e2e-tests | api-gateway | `/api/events`, `/api/bookings`, `POST /api/bookings/{id}/cancel`, `/api/notifications` | e2e-tests/tests/api.spec.ts:97-134 |
+ | web (browser SPA, via web's proxy) | api-gateway | `GET /api/events`, `GET /api/events/{id}`, `POST /api/bookings`, `POST /api/bookings/{id}/cancel` | web/src/api.ts:26-34; web/server/src/app.ts:41 |
+ | web (server) | api-gateway | `GET /api/bookings?email=`, `GET /api/notifications?email=` | web/server/src/infrastructure/gatewayClient.ts:11-17 |
++| admin-cli | api-gateway | `GET /api/bookings?email=` (stack test also `GET /api/events`, `POST /api/bookings`, `POST /api/bookings/{id}/cancel`) | admin-cli/src/cli.js:3,62; admin-cli/test/stack.test.js:17-27 |
+ | api-gateway | booking-api | `GET /events`, `GET /events/{id}`, `POST /bookings`, `GET /bookings`, `POST /bookings/{id}/cancel` (body `{email}`: 200, 400, 404, 409 already cancelled or event started; releases seats, publishes nothing) | api-gateway/config/settings/shared/endpoints.json:12-14; booking-api/src/BookingApi.Api/Endpoints.cs:9-23 |
+ | api-gateway | notification-service | `GET /notifications` (container `notification-api`, port 8081) | api-gateway/config/settings/docker/backends.json:3; docker-compose.yml:77-78 |
+ 

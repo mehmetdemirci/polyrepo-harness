@@ -1,0 +1,27 @@
+{{- range $idx, $e := .endpoints.list }}
+{{- if $idx }},{{ end }}
+    {
+      "@comment": "{{ $e.comment }}",
+      "endpoint": "{{ $e.endpoint }}",
+      "method": "{{ $e.method }}",
+      "output_encoding": "no-op",
+      "timeout": "{{ $e.timeout }}",
+      {{- if $e.query_strings }}
+      "input_query_strings": {{ marshal $e.query_strings }},
+      {{- end }}
+      "input_headers": {{ marshal (prepend ($e.headers | default list) "X-Request-Id") }},
+      {{- if $e.ratelimit }}
+      "extra_config": { "qos/ratelimit/router": {{ marshal (index $.ratelimits $e.ratelimit) }} },
+      {{- end }}
+      "backend": [
+        {
+          "host": ["{{ index $.backends $e.backend }}"],
+          "url_pattern": "{{ $e.url_pattern }}",
+          {{- if ne $e.method "GET" }}
+          "method": "{{ $e.method }}",
+          {{- end }}
+          "encoding": "no-op"
+        }
+      ]
+    }
+{{- end }}

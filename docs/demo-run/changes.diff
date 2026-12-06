@@ -1,0 +1,709 @@
+diff --git a/booking-api/README.md b/booking-api/README.md
+index 44b0b49..a7e7071 100644
+--- a/booking-api/README.md
++++ b/booking-api/README.md
+@@ -24,7 +24,8 @@ references Infrastructure only to compose it.
+ | GET | `/events` | All events, ordered by start time |
+ | GET | `/events/{id}` | 404 if unknown |
+ | POST | `/bookings` | Body `{ "eventId", "email", "quantity" }` → 201 booking. 400 validation (quantity 1–10, valid email), 404 unknown event, 409 not enough seats |
+-| GET | `/bookings?email=` | Bookings of an email, newest first |
++| POST | `/bookings/{id}/cancel` | Body `{ "email" }` → 200 booking with `status: "cancelled"` and `cancelledAt`; its seats go back to the event in one transaction. 400 missing email, 404 unknown id or another email's booking, 409 once the event has started (`startsAt` <= now; nothing is changed or released) or the booking is already cancelled. Publishes no outbox message |
++| GET | `/bookings?email=` | Bookings of an email, newest first (cancelled ones included) |
+ | GET | `/healthz` | Liveness |
+ 
+ Errors are RFC 7807 problem details (`application/problem+json`); validation errors carry `errors.{field}`.
+diff --git a/booking-api/src/BookingApi.Api/DomainExceptionHandler.cs b/booking-api/src/BookingApi.Api/DomainExceptionHandler.cs
+index 7d99362..c8883c2 100644
+--- a/booking-api/src/BookingApi.Api/DomainExceptionHandler.cs
++++ b/booking-api/src/BookingApi.Api/DomainExceptionHandler.cs
+@@ -29,7 +29,25 @@ public sealed class DomainExceptionHandler(IProblemDetailsService problemDetails
+                 Title = "Event not found",
+                 Detail = n.Message,
+             },
+-            InsufficientSeatsException s => new ProblemDetails
++            BookingNotFoundException b => new ProblemDetails
++            {
++                Status = StatusCodes.Status404NotFound,
++                Title = "Booking not found",
++                Detail = b.Message,
++            },
++            BookingAlreadyCancelledException c => new ProblemDetails
++            {
++                Status = StatusCodes.Status409Conflict,
++                Title = "Booking already cancelled",
++                Detail = c.Message,
++            },
++            EventStartedException e => new ProblemDetails
++            {
++                Status = StatusCodes.Status409Conflict,
++                Title = "Event already started",
++                Detail = e.Message,
++            },
++            InsufficientSeatsException s =>new ProblemDetails
+             {
+                 Status = StatusCodes.Status409Conflict,
+                 Title = "Not enough seats",
+diff --git a/booking-api/src/BookingApi.Api/Endpoints.cs b/booking-api/src/BookingApi.Api/Endpoints.cs
+index b9fe534..53622a6 100644
+--- a/booking-api/src/BookingApi.Api/Endpoints.cs
++++ b/booking-api/src/BookingApi.Api/Endpoints.cs
+@@ -19,7 +19,11 @@ public static class Endpoints
+             return Results.Created($"/bookings/{booking.Id}", booking);
+         });
+ 
+-        app.MapGet("/bookings", async (string? email, BookingService svc, CancellationToken ct) =>
++        // Body: { "email": "..." }. 200 cancelled booking, 400, 404 (unknown id or other email), 409 already cancelled.
++        app.MapPost("/bookings/{id}/cancel", async (string id, CancelBookingRequest request, BookingService svc, CancellationToken ct) =>
++            Results.Ok(await svc.CancelBookingAsync(id, request.Email, ct)));
++
++        app.MapGet("/bookings",async (string? email, BookingService svc, CancellationToken ct) =>
+             Results.Ok(await svc.ListBookingsAsync(email, ct)));
+     }
+ }
+diff --git a/booking-api/src/BookingApi.Application/Abstractions/Ports.cs b/booking-api/src/BookingApi.Application/Abstractions/Ports.cs
+index 7c99776..09d6683 100644
+--- a/booking-api/src/BookingApi.Application/Abstractions/Ports.cs
++++ b/booking-api/src/BookingApi.Application/Abstractions/Ports.cs
+@@ -17,12 +17,34 @@ public interface IEventRepository
+ 
+     /// <summary>Atomically decrements availableSeats by <paramref name="quantity"/> if enough are left.</summary>
+     Task<ReserveSeatsResult> TryReserveSeatsAsync(string id, int quantity, CancellationToken ct);
++
++    /// <summary>Atomically increments availableSeats by <paramref name="quantity"/>; false if the event is gone.</summary>
++    Task<bool> ReleaseSeatsAsync(string id, int quantity, CancellationToken ct);
++}
++
++public enum CancelOutcome
++{
++    Cancelled,
++    NotFound,
++    AlreadyCancelled,
+ }
+ 
++/// <summary>Result of <see cref="IBookingRepository.TryCancelAsync"/>; <c>Booking</c> is set when cancelled.</summary>
++public sealed record CancelBookingResult(CancelOutcome Outcome, Booking? Booking = null);
++
+ public interface IBookingRepository
+ {
+     Task InsertAsync(Booking booking, CancellationToken ct);
+     Task<IReadOnlyList<Booking>> ListByEmailAsync(string email, CancellationToken ct);
++
++    /// <summary>Reads one booking by id and email; null for an unknown id or an email mismatch.</summary>
++    Task<Booking?> GetByIdAndEmailAsync(string id, string email, CancellationToken ct);
++
++    /// <summary>
++    /// Marks the booking cancelled only if it matches id and email and is still confirmed.
++    /// NotFound covers an unknown id and an email mismatch; AlreadyCancelled a booking that is not confirmed.
++    /// </summary>
++    Task<CancelBookingResult> TryCancelAsync(string id, string email, DateTime cancelledAt, CancellationToken ct);
+ }
+ 
+ /// <summary>Writes integration events to the outbox collection.</summary>
+diff --git a/booking-api/src/BookingApi.Application/Services/BookingService.cs b/booking-api/src/BookingApi.Application/Services/BookingService.cs
+index 05efbb6..db8f43f 100644
+--- a/booking-api/src/BookingApi.Application/Services/BookingService.cs
++++ b/booking-api/src/BookingApi.Application/Services/BookingService.cs
+@@ -10,6 +10,8 @@ namespace BookingApi.Application.Services;
+ 
+ public sealed record CreateBookingRequest(string? EventId, string? Email, int Quantity);
+ 
++public sealed record CancelBookingRequest(string? Email);
++
+ /// <summary>Booking use cases. Depends only on ports, so it is unit-testable without MongoDB.</summary>
+ public sealed class BookingService(
+     IEventRepository events,
+@@ -81,6 +83,43 @@ public sealed class BookingService(
+         return booking;
+     }
+ 
++    /// <summary>
++    /// Cancels a confirmed booking and returns its seats to the event in one MongoDB transaction.
++    /// Refused (409) once the event has started. Publishes nothing: cancellation has no outbox message.
++    /// </summary>
++    public async Task<Booking> CancelBookingAsync(string id, string? email, CancellationToken ct)
++    {
++        var normalized = Normalize(email);
++        if (normalized.Length == 0) throw new BookingValidationException("email", "is required");
++
++        var cancelledAt = TruncateToMilliseconds(clock.GetUtcNow().UtcDateTime);
++
++        // Time rule: checked before any write, so a refused cancel changes and releases nothing.
++        // startsAt never changes, so this read cannot race with the conditional update below.
++        var existing = await bookings.GetByIdAndEmailAsync(id, normalized, ct)
++                       ?? throw new BookingNotFoundException(id);
++        var evt = await events.GetAsync(existing.EventId, ct)
++                  ?? throw new EventNotFoundException(existing.EventId);
++        if (evt.StartsAt <= cancelledAt) throw new EventStartedException(id, evt.Id);
++
++        Booking? cancelled = null;
++
++        await transactions.ExecuteAsync(async txCt =>
++        {
++            var result = await bookings.TryCancelAsync(id, normalized, cancelledAt, txCt);
++            switch (result.Outcome)
++            {
++                case CancelOutcome.NotFound: throw new BookingNotFoundException(id);
++                case CancelOutcome.AlreadyCancelled: throw new BookingAlreadyCancelledException(id);
++            }
++            cancelled = result.Booking!;
++            if (!await events.ReleaseSeatsAsync(cancelled.EventId, cancelled.Quantity, txCt))
++                throw new EventNotFoundException(cancelled.EventId);
++        }, ct);
++
++        return cancelled!;
++    }
++
+     private static void Validate(string eventId, string email, int quantity)
+     {
+         if (eventId.Length == 0) throw new BookingValidationException("eventId", "is required");
+diff --git a/booking-api/src/BookingApi.Domain/Booking.cs b/booking-api/src/BookingApi.Domain/Booking.cs
+index 721b1b8..ece07ec 100644
+--- a/booking-api/src/BookingApi.Domain/Booking.cs
++++ b/booking-api/src/BookingApi.Domain/Booking.cs
+@@ -1,13 +1,17 @@
++using System.Text.Json.Serialization;
++
+ namespace BookingApi.Domain;
+ 
+-/// <summary>A confirmed reservation of <see cref="Quantity"/> seats for one event.</summary>
++/// <summary>A reservation of <see cref="Quantity"/> seats for one event; cancelled bookings keep their row.</summary>
+ public sealed record Booking(
+     string Id,
+     string EventId,
+     string Email,
+     int Quantity,
+     string Status,
+-    DateTime BookedAt)
++    DateTime BookedAt,
++    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? CancelledAt = null)
+ {
+     public const string StatusConfirmed = "confirmed";
++    public const string StatusCancelled = "cancelled";
+ }
+diff --git a/booking-api/src/BookingApi.Domain/Exceptions.cs b/booking-api/src/BookingApi.Domain/Exceptions.cs
+index 16776af..60919cd 100644
+--- a/booking-api/src/BookingApi.Domain/Exceptions.cs
++++ b/booking-api/src/BookingApi.Domain/Exceptions.cs
+@@ -15,6 +15,28 @@ public sealed class EventNotFoundException(string eventId)
+     public string EventId { get; } = eventId;
+ }
+ 
++/// <summary>No booking with this id and email exists (mapped to HTTP 404).</summary>
++public sealed class BookingNotFoundException(string bookingId)
++    : Exception($"Booking '{bookingId}' was not found.")
++{
++    public string BookingId { get; } = bookingId;
++}
++
++/// <summary>The booking was already cancelled (mapped to HTTP 409).</summary>
++public sealed class BookingAlreadyCancelledException(string bookingId)
++    : Exception($"Booking '{bookingId}' is already cancelled.")
++{
++    public string BookingId { get; } = bookingId;
++}
++
++/// <summary>The booking's event has already started, so it can no longer be cancelled (mapped to HTTP 409).</summary>
++public sealed class EventStartedException(string bookingId, string eventId)
++    : Exception($"Booking '{bookingId}' cannot be cancelled: event '{eventId}' has already started.")
++{
++    public string BookingId { get; } = bookingId;
++    public string EventId { get; } = eventId;
++}
++
+ /// <summary>Fewer seats are left than requested (mapped to HTTP 409).</summary>
+ public sealed class InsufficientSeatsException(string eventId, int requested)
+     : Exception($"Not enough seats available for event '{eventId}' (requested {requested}).")
+diff --git a/booking-api/src/BookingApi.Infrastructure/Documents.cs b/booking-api/src/BookingApi.Infrastructure/Documents.cs
+index d25b461..568fe5c 100644
+--- a/booking-api/src/BookingApi.Infrastructure/Documents.cs
++++ b/booking-api/src/BookingApi.Infrastructure/Documents.cs
+@@ -17,6 +17,7 @@ internal sealed class EventDocument
+     public Event ToDomain() => new(Id, Name, Venue, StartsAt, Capacity, AvailableSeats, PriceCents);
+ }
+ 
++[BsonIgnoreExtraElements]
+ internal sealed class BookingDocument
+ {
+     [BsonId] public string Id { get; set; } = "";
+@@ -25,13 +26,14 @@ internal sealed class BookingDocument
+     [BsonElement("quantity")] public int Quantity { get; set; }
+     [BsonElement("status")] public string Status { get; set; } = "";
+     [BsonElement("bookedAt")] public DateTime BookedAt { get; set; }
++    [BsonElement("cancelledAt"), BsonIgnoreIfNull] public DateTime? CancelledAt { get; set; }
+ 
+-    public Booking ToDomain() => new(Id, EventId, Email, Quantity, Status, BookedAt);
++    public Booking ToDomain() => new(Id, EventId, Email, Quantity, Status, BookedAt, CancelledAt);
+ 
+     public static BookingDocument From(Booking b) => new()
+     {
+         Id = b.Id, EventId = b.EventId, Email = b.Email,
+-        Quantity = b.Quantity, Status = b.Status, BookedAt = b.BookedAt,
++        Quantity = b.Quantity, Status = b.Status, BookedAt = b.BookedAt, CancelledAt = b.CancelledAt,
+     };
+ }
+ 
+diff --git a/booking-api/src/BookingApi.Infrastructure/Repositories.cs b/booking-api/src/BookingApi.Infrastructure/Repositories.cs
+index 1ec0127..fbaa832 100644
+--- a/booking-api/src/BookingApi.Infrastructure/Repositories.cs
++++ b/booking-api/src/BookingApi.Infrastructure/Repositories.cs
+@@ -39,6 +39,17 @@ public sealed class EventRepository(IMongoDatabase db, MongoSessionAccessor sess
+         if (result.MatchedCount == 1) return ReserveSeatsResult.Reserved;
+         return await GetAsync(id, ct) is null ? ReserveSeatsResult.EventNotFound : ReserveSeatsResult.InsufficientSeats;
+     }
++
++    public async Task<bool> ReleaseSeatsAsync(string id, int quantity, CancellationToken ct)
++    {
++        var filter = Builders<EventDocument>.Filter.Eq(e => e.Id, id);
++        var update = Builders<EventDocument>.Update.Inc(e => e.AvailableSeats, quantity);
++
++        var result = session.Current is { } s
++            ? await _events.UpdateOneAsync(s, filter, update, cancellationToken: ct)
++            : await _events.UpdateOneAsync(filter, update, cancellationToken: ct);
++        return result.MatchedCount == 1;
++    }
+ }
+ 
+ public sealed class BookingRepository(IMongoDatabase db, MongoSessionAccessor session) : IBookingRepository
+@@ -55,6 +66,37 @@ public sealed class BookingRepository(IMongoDatabase db, MongoSessionAccessor se
+         var docs = await _bookings.Find(b => b.Email == email).SortByDescending(b => b.BookedAt).ToListAsync(ct);
+         return docs.Select(d => d.ToDomain()).ToList();
+     }
++
++    public async Task<Booking?> GetByIdAndEmailAsync(string id, string email, CancellationToken ct)
++    {
++        var filter = Builders<BookingDocument>.Filter.Eq(b => b.Id, id)
++                   & Builders<BookingDocument>.Filter.Eq(b => b.Email, email);
++        var doc = await _bookings.Find(filter).FirstOrDefaultAsync(ct);
++        return doc?.ToDomain();
++    }
++
++    public async Task<CancelBookingResult> TryCancelAsync(string id, string email, DateTime cancelledAt, CancellationToken ct)
++    {
++        // Conditional update: only a confirmed booking of this email matches, so a second cancel
++        // (or a concurrent one) cannot release the seats twice.
++        var byIdAndEmail = Builders<BookingDocument>.Filter.Eq(b => b.Id, id)
++                         & Builders<BookingDocument>.Filter.Eq(b => b.Email, email);
++        var filter = byIdAndEmail & Builders<BookingDocument>.Filter.Eq(b => b.Status, Booking.StatusConfirmed);
++        var update = Builders<BookingDocument>.Update
++            .Set(b => b.Status, Booking.StatusCancelled)
++            .Set(b => b.CancelledAt, cancelledAt);
++        var options = new FindOneAndUpdateOptions<BookingDocument> { ReturnDocument = ReturnDocument.After };
++
++        var updated = session.Current is { } s
++            ? await _bookings.FindOneAndUpdateAsync(s, filter, update, options, ct)
++            : await _bookings.FindOneAndUpdateAsync(filter, update, options, ct);
++        if (updated is not null) return new CancelBookingResult(CancelOutcome.Cancelled, updated.ToDomain());
++
++        var exists = session.Current is { } s2
++            ? await _bookings.Find(s2, byIdAndEmail).AnyAsync(ct)
++            : await _bookings.Find(byIdAndEmail).AnyAsync(ct);
++        return new CancelBookingResult(exists ? CancelOutcome.AlreadyCancelled : CancelOutcome.NotFound);
++    }
+ }
+ 
+ /// <summary>Writes outbox documents; the payload is stored as camelCase JSON converted to BSON.</summary>
+diff --git a/booking-api/tests/BookingApi.Tests/BookingServiceTests.cs b/booking-api/tests/BookingApi.Tests/BookingServiceTests.cs
+index ac8a5db..cdb47ae 100644
+--- a/booking-api/tests/BookingApi.Tests/BookingServiceTests.cs
++++ b/booking-api/tests/BookingApi.Tests/BookingServiceTests.cs
+@@ -103,6 +103,121 @@ public class BookingServiceTests
+         Assert.Equal(0, _tx.Calls);
+     }
+ 
++    [Fact]
++    public async Task Cancel_marks_booking_cancelled_and_releases_seats_in_one_transaction()
++    {
++        await _service.CreateBookingAsync(new CreateBookingRequest("evt-1", "alice@example.com", 2), default);
++        Assert.Equal(3, _events.Events["evt-1"].AvailableSeats);
++        var txBefore = _tx.Calls;
++
++        var cancelled = await _service.CancelBookingAsync("booking-id-1", "  Alice@Example.com ", default);
++
++        Assert.Equal(txBefore + 1, _tx.Calls);
++        Assert.Equal(Booking.StatusCancelled, cancelled.Status);
++        Assert.Equal(new DateTime(2026, 3, 14, 18, 30, 0, 123, DateTimeKind.Utc), cancelled.CancelledAt);
++        Assert.Equal(5, _events.Events["evt-1"].AvailableSeats);
++        var stored = Assert.Single(_bookings.Items);
++        Assert.Equal(Booking.StatusCancelled, stored.Status);
++    }
++
++    [Fact]
++    public async Task Cancel_twice_releases_seats_once()
++    {
++        await _service.CreateBookingAsync(new CreateBookingRequest("evt-1", "alice@example.com", 2), default);
++        await _service.CancelBookingAsync("booking-id-1", "alice@example.com", default);
++
++        var ex = await Assert.ThrowsAsync<BookingAlreadyCancelledException>(() =>
++            _service.CancelBookingAsync("booking-id-1", "alice@example.com", default));
++
++        Assert.Equal("booking-id-1", ex.BookingId);
++        Assert.Equal(5, _events.Events["evt-1"].AvailableSeats);
++    }
++
++    [Fact]
++    public async Task Cancel_unknown_booking_or_other_email_is_not_found_and_changes_nothing()
++    {
++        await _service.CreateBookingAsync(new CreateBookingRequest("evt-1", "alice@example.com", 2), default);
++
++        await Assert.ThrowsAsync<BookingNotFoundException>(() =>
++            _service.CancelBookingAsync("nope", "alice@example.com", default));
++        await Assert.ThrowsAsync<BookingNotFoundException>(() =>
++            _service.CancelBookingAsync("booking-id-1", "mallory@example.com", default));
++
++        Assert.Equal(3, _events.Events["evt-1"].AvailableSeats);
++        Assert.Equal(Booking.StatusConfirmed, Assert.Single(_bookings.Items).Status);
++    }
++
++    [Theory]
++    [InlineData(null)]
++    [InlineData("")]
++    [InlineData("   ")]
++    public async Task Cancel_without_email_is_rejected_before_any_transaction(string? email)
++    {
++        var ex = await Assert.ThrowsAsync<BookingValidationException>(() =>
++            _service.CancelBookingAsync("booking-id-1", email, default));
++
++        Assert.Equal("email", ex.Field);
++        Assert.Equal(0, _tx.Calls);
++    }
++
++    [Fact]
++    public async Task Cancel_publishes_nothing_to_the_outbox()
++    {
++        await _service.CreateBookingAsync(new CreateBookingRequest("evt-1", "alice@example.com", 2), default);
++        var before = _outbox.Items.Count;
++
++        await _service.CancelBookingAsync("booking-id-1", "alice@example.com", default);
++
++        Assert.Equal(before, _outbox.Items.Count);
++    }
++
++    // The service clock is fixed at 2026-03-14T18:30:00.1234567Z (see constructor).
++    private static readonly DateTime Now = new(2026, 3, 14, 18, 30, 0, 123, DateTimeKind.Utc);
++
++    [Theory]
++    [InlineData(-1)]          // started a day ago
++    [InlineData(0)]           // starts exactly now
++    public async Task Cancel_after_event_started_is_refused_and_changes_nothing(int daysFromNow)
++    {
++        var startsAt = daysFromNow == 0 ? Now : Now.AddDays(daysFromNow);
++        _events.Events["evt-past"] = new Event("evt-past", "Past Concert", "Hall", startsAt, 100, 5, 1000);
++        await _service.CreateBookingAsync(new CreateBookingRequest("evt-past", "alice@example.com", 2), default);
++        var outboxBefore = _outbox.Items.Count;
++
++        var ex = await Assert.ThrowsAsync<EventStartedException>(() =>
++            _service.CancelBookingAsync("booking-id-1", "alice@example.com", default));
++
++        Assert.Equal("booking-id-1", ex.BookingId);
++        Assert.Equal("evt-past", ex.EventId);
++        Assert.Equal(3, _events.Events["evt-past"].AvailableSeats);
++        var stored = Assert.Single(_bookings.Items);
++        Assert.Equal(Booking.StatusConfirmed, stored.Status);
++        Assert.Null(stored.CancelledAt);
++        Assert.Equal(outboxBefore, _outbox.Items.Count);
++    }
++
++    [Fact]
++    public async Task Cancel_just_before_event_starts_still_works()
++    {
++        _events.Events["evt-soon"] = new Event("evt-soon", "Soon Concert", "Hall", Now.AddMilliseconds(1), 100, 5, 1000);
++        await _service.CreateBookingAsync(new CreateBookingRequest("evt-soon", "alice@example.com", 2), default);
++
++        var cancelled = await _service.CancelBookingAsync("booking-id-1", "alice@example.com", default);
++
++        Assert.Equal(Booking.StatusCancelled, cancelled.Status);
++        Assert.Equal(5, _events.Events["evt-soon"].AvailableSeats);
++    }
++
++    [Fact]
++    public async Task Cancel_on_started_event_with_wrong_email_is_still_not_found()
++    {
++        _events.Events["evt-past"] = new Event("evt-past", "Past Concert", "Hall", Now.AddDays(-1), 100, 5, 1000);
++        await _service.CreateBookingAsync(new CreateBookingRequest("evt-past", "alice@example.com", 2), default);
++
++        await Assert.ThrowsAsync<BookingNotFoundException>(() =>
++            _service.CancelBookingAsync("booking-id-1", "mallory@example.com", default));
++    }
++
+     [Fact]
+     public async Task Max_tickets_per_booking_is_allowed()
+     {
+diff --git a/booking-api/tests/BookingApi.Tests/Fakes.cs b/booking-api/tests/BookingApi.Tests/Fakes.cs
+index 7a0e8a5..e73c046 100644
+--- a/booking-api/tests/BookingApi.Tests/Fakes.cs
++++ b/booking-api/tests/BookingApi.Tests/Fakes.cs
+@@ -21,6 +21,13 @@ internal sealed class FakeEventRepository : IEventRepository
+         Events[id] = e with { AvailableSeats = e.AvailableSeats - quantity };
+         return Task.FromResult(ReserveSeatsResult.Reserved);
+     }
++
++    public Task<bool> ReleaseSeatsAsync(string id, int quantity, CancellationToken ct)
++    {
++        if (!Events.TryGetValue(id, out var e)) return Task.FromResult(false);
++        Events[id] = e with { AvailableSeats = e.AvailableSeats + quantity };
++        return Task.FromResult(true);
++    }
+ }
+ 
+ internal sealed class FakeBookingRepository : IBookingRepository
+@@ -35,6 +42,19 @@ internal sealed class FakeBookingRepository : IBookingRepository
+ 
+     public Task<IReadOnlyList<Booking>> ListByEmailAsync(string email, CancellationToken ct) =>
+         Task.FromResult<IReadOnlyList<Booking>>(Items.Where(b => b.Email == email).ToList());
++
++    public Task<Booking?> GetByIdAndEmailAsync(string id, string email, CancellationToken ct) =>
++        Task.FromResult(Items.FirstOrDefault(b => b.Id == id && b.Email == email));
++
++    public Task<CancelBookingResult> TryCancelAsync(string id, string email, DateTime cancelledAt, CancellationToken ct)
++    {
++        var index = Items.FindIndex(b => b.Id == id && b.Email == email);
++        if (index < 0) return Task.FromResult(new CancelBookingResult(CancelOutcome.NotFound));
++        if (Items[index].Status != Booking.StatusConfirmed)
++            return Task.FromResult(new CancelBookingResult(CancelOutcome.AlreadyCancelled));
++        Items[index] = Items[index] with { Status = Booking.StatusCancelled, CancelledAt = cancelledAt };
++        return Task.FromResult(new CancelBookingResult(CancelOutcome.Cancelled, Items[index]));
++    }
+ }
+ 
+ internal sealed class FakeOutboxWriter : IOutboxWriter
+diff --git a/api-gateway/README.md b/api-gateway/README.md
+index f16fc6b..a8d23f8 100644
+--- a/api-gateway/README.md
++++ b/api-gateway/README.md
+@@ -35,6 +35,7 @@ folder with its own `backends.json`.
+ | `GET /api/events` | `GET /events` |
+ | `GET /api/events/{id}` | `GET /events/{id}` |
+ | `POST /api/bookings` | `POST /bookings`, **rate limited** (`create_booking`) |
++| `POST /api/bookings/{id}/cancel` (body `{email}`) | `POST /bookings/{id}/cancel` |
+ | `GET /api/bookings?email=` | `GET /bookings` |
+ | `GET /api/notifications?email=` | `GET /notifications` |
+ | `GET /__health` | KrakenD's built-in health endpoint |
+diff --git a/api-gateway/config/settings/shared/endpoints.json b/api-gateway/config/settings/shared/endpoints.json
+index 03e06f8..9a8c71d 100644
+--- a/api-gateway/config/settings/shared/endpoints.json
++++ b/api-gateway/config/settings/shared/endpoints.json
+@@ -9,6 +9,9 @@
+       "backend": "booking_api", "url_pattern": "/bookings", "ratelimit": "create_booking" },
+     { "comment": "List bookings by email", "endpoint": "/api/bookings", "method": "GET", "timeout": "3s",
+       "query_strings": ["email"], "backend": "booking_api", "url_pattern": "/bookings" },
++    { "comment": "Cancel a booking (body: email); POST so CORS needs no change", "endpoint": "/api/bookings/{id}/cancel",
++      "method": "POST", "timeout": "5s", "headers": ["Content-Type"],
++      "backend": "booking_api", "url_pattern": "/bookings/{id}/cancel" },
+     { "comment": "Notifications by email", "endpoint": "/api/notifications", "method": "GET", "timeout": "3s",
+       "query_strings": ["email"], "backend": "notification_service", "url_pattern": "/notifications" }
+   ]
+diff --git a/web/src/api.ts b/web/src/api.ts
+index 3cdf388..e07e6f9 100644
+--- a/web/src/api.ts
++++ b/web/src/api.ts
+@@ -30,6 +30,11 @@ export const api = {
+       method: "POST",
+       body: JSON.stringify({ eventId, email, quantity }),
+     }),
++  cancelBooking: (id: string, email: string) =>
++    request<Booking>(`/bookings/${encodeURIComponent(id)}/cancel`, {
++      method: "POST",
++      body: JSON.stringify({ email }),
++    }),
+   overview: (email: string) => request<Overview>(`/me/overview?email=${encodeURIComponent(email)}`),
+ };
+ 
+diff --git a/web/src/components/BookingTable/BookingTable.tsx b/web/src/components/BookingTable/BookingTable.tsx
+index d370a58..9d0f180 100644
+--- a/web/src/components/BookingTable/BookingTable.tsx
++++ b/web/src/components/BookingTable/BookingTable.tsx
+@@ -1,14 +1,22 @@
+ import { formatDate } from "../../api";
+ import type { Booking } from "../../types";
++import { Button } from "../Button/Button";
+ import styles from "./BookingTable.module.scss";
+ 
+-const COLUMNS = ["Booking", "Event", "Tickets", "Booked at", "Status"];
++const COLUMNS = ["Booking", "Event", "Tickets", "Booked at", "Status", ""];
+ 
+-export function BookingTable({ bookings }: { bookings: Booking[] }) {
++interface Props {
++  bookings: Booking[];
++  onCancel: (booking: Booking) => void;
++  /** Id of the booking being cancelled right now, if any. */
++  cancellingId?: string | null;
++}
++
++export function BookingTable({ bookings, onCancel, cancellingId = null }: Props) {
+   return (
+     <table className={styles.table} data-testid="bookings-list">
+       <thead>
+-        <tr>{COLUMNS.map((c) => <th key={c}>{c}</th>)}</tr>
++        <tr>{COLUMNS.map((c, i) => <th key={i}>{c}</th>)}</tr>
+       </thead>
+       <tbody>
+         {bookings.map((b) => (
+@@ -17,7 +25,19 @@ export function BookingTable({ bookings }: { bookings: Booking[] }) {
+             <td>{b.eventId}</td>
+             <td>{b.quantity}</td>
+             <td>{formatDate(b.bookedAt)}</td>
+-            <td>{b.status}</td>
++            <td data-testid="booking-status">{b.status}</td>
++            <td>
++              {b.status === "confirmed" && (
++                <Button
++                  type="button"
++                  disabled={cancellingId !== null}
++                  onClick={() => onCancel(b)}
++                  data-testid="cancel-booking"
++                >
++                  {cancellingId === b.id ? "Cancelling…" : "Cancel"}
++                </Button>
++              )}
++            </td>
+           </tr>
+         ))}
+       </tbody>
+diff --git a/web/src/pages/MyBookingsPage.tsx b/web/src/pages/MyBookingsPage.tsx
+index bbe376d..ca25e06 100644
+--- a/web/src/pages/MyBookingsPage.tsx
++++ b/web/src/pages/MyBookingsPage.tsx
+@@ -6,13 +6,14 @@ import { Form } from "../components/Form/Form";
+ import { NotificationList } from "../components/NotificationList/NotificationList";
+ import { Text } from "../components/Text/Text";
+ import { TextField } from "../components/TextField/TextField";
+-import type { Overview } from "../types";
++import type { Booking, Overview } from "../types";
+ 
+ export function MyBookingsPage({ initialEmail }: { initialEmail: string }) {
+   const [email, setEmail] = useState(initialEmail);
+   const [overview, setOverview] = useState<Overview | null>(null);
+   const [loading, setLoading] = useState(false);
+   const [error, setError] = useState<string | null>(null);
++  const [cancellingId, setCancellingId] = useState<string | null>(null);
+ 
+   const load = useCallback(async (address: string) => {
+     if (!address) return;
+@@ -31,6 +32,20 @@ export function MyBookingsPage({ initialEmail }: { initialEmail: string }) {
+     if (initialEmail) void load(initialEmail);
+   }, [initialEmail, load]);
+ 
++  async function cancel(booking: Booking) {
++    setCancellingId(booking.id);
++    setError(null);
++    try {
++      await api.cancelBooking(booking.id, booking.email);
++    } catch (err) {
++      setError((err as Error).message);
++      setCancellingId(null);
++      return;
++    }
++    setCancellingId(null);
++    await load(booking.email); // refresh: the row now shows "cancelled"
++  }
++
+   function submit(e: FormEvent) {
+     e.preventDefault();
+     void load(email);
+@@ -65,7 +80,7 @@ export function MyBookingsPage({ initialEmail }: { initialEmail: string }) {
+           {overview.bookings.length === 0 ? (
+             <Text tone="muted" data-testid="no-bookings">No bookings for {overview.email}.</Text>
+           ) : (
+-            <BookingTable bookings={overview.bookings} />
++            <BookingTable bookings={overview.bookings} onCancel={(b) => void cancel(b)} cancellingId={cancellingId} />
+           )}
+ 
+           <h2>Notifications</h2>
+diff --git a/web/src/types.ts b/web/src/types.ts
+index ea55fb7..c7ee4d5 100644
+--- a/web/src/types.ts
++++ b/web/src/types.ts
+@@ -15,8 +15,9 @@ export interface Booking {
+   eventId: string;
+   email: string;
+   quantity: number;
+-  status: string;
++  status: string; // "confirmed" | "cancelled"
+   bookedAt: string;
++  cancelledAt?: string; // only on cancelled bookings
+ }
+ 
+ export interface Notification {
+diff --git a/e2e-tests/tests/api.spec.ts b/e2e-tests/tests/api.spec.ts
+index d1c5465..e14d071 100644
+--- a/e2e-tests/tests/api.spec.ts
++++ b/e2e-tests/tests/api.spec.ts
+@@ -94,6 +94,45 @@ test.describe("API via KrakenD", () => {
+     expect(res.status()).toBe(400);
+   });
+ 
++  test("cancels a booking and the seats come back; a second cancel and a wrong email are refused", async () => {
++    // The last event with free seats: the other specs book the first one.
++    const event = (await listEvents(api)).filter((e) => e.availableSeats >= 10).at(-1)!;
++    expect(event, "an event with free seats").toBeTruthy();
++    const email = uniqueEmail("cancel");
++    const seatsLeft = async () => (await (await api.get(`/api/events/${event.id}`)).json()).availableSeats;
++    const before = await seatsLeft();
++
++    const created = await api.post("/api/bookings", { data: { eventId: event.id, email, quantity: 2 } });
++    expect(created.status()).toBe(201);
++    const booking = await created.json();
++    expect(await seatsLeft()).toBe(before - 2);
++
++    // Another customer's email cannot cancel it.
++    const wrong = await api.post(`/api/bookings/${booking.id}/cancel`, { data: { email: uniqueEmail("other") } });
++    expect(wrong.status()).toBe(404);
++    expect(await seatsLeft()).toBe(before - 2);
++
++    const cancelled = await api.post(`/api/bookings/${booking.id}/cancel`, { data: { email } });
++    expect(cancelled.status()).toBe(200);
++    expect(await cancelled.json()).toEqual(
++      expect.objectContaining({ id: booking.id, status: "cancelled", cancelledAt: expect.any(String) }),
++    );
++    expect(await seatsLeft()).toBe(before);
++
++    // The booking stays in the list, as cancelled.
++    const list = await (await api.get(`/api/bookings?email=${encodeURIComponent(email)}`)).json();
++    expect(list).toEqual([expect.objectContaining({ id: booking.id, status: "cancelled" })]);
++
++    // A second cancel is a conflict and releases nothing.
++    const again = await api.post(`/api/bookings/${booking.id}/cancel`, { data: { email } });
++    expect(again.status()).toBe(409);
++    expect(await seatsLeft()).toBe(before);
++
++    // A missing email is a validation error.
++    const missing = await api.post(`/api/bookings/${booking.id}/cancel`, { data: {} });
++    expect(missing.status()).toBe(400);
++  });
++
+   test("notifications require an email", async () => {
+     const res = await api.get("/api/notifications");
+     expect(res.status()).toBe(400);
+diff --git a/e2e-tests/tests/ui.spec.ts b/e2e-tests/tests/ui.spec.ts
+index bc09bef..f899b70 100644
+--- a/e2e-tests/tests/ui.spec.ts
++++ b/e2e-tests/tests/ui.spec.ts
+@@ -41,3 +41,28 @@ test("book 2 tickets in the UI and see the booking and its async notification",
+     .toBe(1);
+   await expect(notification).toContainText("2 ticket(s)");
+ });
++
++test("cancel a booking in the UI: the row turns cancelled and loses its Cancel button", async ({ page }) => {
++  const email = uniqueEmail("ui-cancel");
++
++  await page.goto("/");
++  const card = page.getByTestId("event-card").filter({ has: page.getByTestId("book-button") }).first();
++  await expect(card).toBeVisible();
++  await card.getByTestId("book-button").click();
++  await page.getByTestId("email-input").fill(email);
++  await page.getByTestId("quantity-input").fill("1");
++  await page.getByTestId("submit-booking").click();
++  await expect(page.getByTestId("booking-confirmation")).toBeVisible();
++  const bookingId = (await page.getByTestId("booking-id").innerText()).trim();
++
++  await page.getByTestId("nav-my-bookings").click();
++  await page.getByTestId("overview-email-input").fill(email);
++  await page.getByTestId("load-overview").click();
++
++  const row = page.locator(`[data-testid="booking-row"][data-booking-id="${bookingId}"]`);
++  await expect(row.getByTestId("booking-status")).toHaveText("confirmed");
++  await row.getByTestId("cancel-booking").click();
++
++  await expect(row.getByTestId("booking-status")).toHaveText("cancelled");
++  await expect(row.getByTestId("cancel-booking")).toHaveCount(0);
++});

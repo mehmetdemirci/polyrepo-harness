@@ -1,0 +1,16 @@
+@use "../../styles/mixins" as *;
+@use "../../styles/tokens" as *;
+
+.card {
+  @include surface;
+  padding: $space-4;
+
+  h2 {
+    margin: 0 0 $space-1;
+  }
+}
+
+.soldOut {
+  color: $color-muted;
+  font-weight: 600;
+}

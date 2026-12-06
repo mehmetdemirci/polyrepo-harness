@@ -1,0 +1,7 @@
+@use "tokens" as *;
+
+@mixin surface($radius: $radius-md) {
+  background: $color-surface;
+  border: 1px solid $color-border;
+  border-radius: $radius;
+}

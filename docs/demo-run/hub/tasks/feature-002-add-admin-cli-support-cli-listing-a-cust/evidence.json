@@ -1,0 +1,127 @@
+{
+  "runs": [
+    {
+      "repo": "admin-cli",
+      "command": "npm test",
+      "exit_code": 0,
+      "at": "2026-12-04T13:10:43",
+      "seconds": 0.4,
+      "summary": "# duration_ms 135.283042",
+      "approved_sha256": "060f29b845891e20eb5fce6c69b7bee243f226c3272a58ca4fd676e54b76234e",
+      "code_sha256": "7b276ebf065a0be3b325937a415d609a2301277083ac445fba5b83e43e81c5f4",
+      "reopens": 0
+    },
+    {
+      "repo": "admin-cli",
+      "command": "npm test",
+      "exit_code": 0,
+      "at": "2026-12-04T13:12:38",
+      "seconds": 0.3,
+      "summary": "# duration_ms 129.014792",
+      "approved_sha256": "060f29b845891e20eb5fce6c69b7bee243f226c3272a58ca4fd676e54b76234e",
+      "code_sha256": "a6d5df49e08ed756d23fc83cc6f7077d247f3a78d059b67742d829b441cbec57",
+      "reopens": 0
+    },
+    {
+      "repo": "admin-cli",
+      "command": "npm test",
+      "exit_code": 0,
+      "at": "2026-12-04T13:13:15",
+      "seconds": 0.4,
+      "summary": "# duration_ms 221.302083",
+      "approved_sha256": "060f29b845891e20eb5fce6c69b7bee243f226c3272a58ca4fd676e54b76234e",
+      "code_sha256": "a6d5df49e08ed756d23fc83cc6f7077d247f3a78d059b67742d829b441cbec57",
+      "reopens": 0
+    },
+    {
+      "repo": "admin-cli",
+      "command": "docker run --rm -v \"$PWD\":/app -w /app -e ADMIN_CLI_API_URL -e ADMIN_CLI_REQUIRE_STACK node:26-alpine npm test",
+      "exit_code": 0,
+      "at": "2026-12-04T13:15:14",
+      "seconds": 0.7,
+      "summary": "\u2139 duration_ms 149.787792",
+      "approved_sha256": "b86196c9bd0f526fe15bf0507c7cbafbcb8e7d44136070609f4854d79026aabc",
+      "code_sha256": "7a34d924c902e6c8e5bbf82ceab483560f4a8e8633096b1a65be04a7b8f145e5",
+      "reopens": 0
+    },
+    {
+      "repo": "admin-cli",
+      "command": "docker run --rm -v \"$PWD\":/app -w /app -e ADMIN_CLI_API_URL -e ADMIN_CLI_REQUIRE_STACK node:26-alpine npm test",
+      "exit_code": 0,
+      "at": "2026-12-04T13:15:50",
+      "seconds": 0.6,
+      "summary": "\u2139 duration_ms 250.609333",
+      "approved_sha256": "b86196c9bd0f526fe15bf0507c7cbafbcb8e7d44136070609f4854d79026aabc",
+      "code_sha256": "7a34d924c902e6c8e5bbf82ceab483560f4a8e8633096b1a65be04a7b8f145e5",
+      "reopens": 0
+    }
+  ],
+  "checks": [
+    {
+      "check": "verify-secrets",
+      "target": "admin-cli",
+      "command": "python3 {hub}/skills/verify-secrets/scan.py .",
+      "exit_code": 0,
+      "at": "2026-12-04T13:10:47",
+      "summary": "no secrets found in admin-cli",
+      "approved_sha256": "060f29b845891e20eb5fce6c69b7bee243f226c3272a58ca4fd676e54b76234e",
+      "code_sha256": "7b276ebf065a0be3b325937a415d609a2301277083ac445fba5b83e43e81c5f4",
+      "reopens": 0
+    },
+    {
+      "check": "verify-e2e",
+      "target": "workspace",
+      "command": "docker compose -p ticketing-verify up -d --build --wait && cd e2e-tests && npm run test:api && npm run test:ui",
+      "exit_code": 0,
+      "at": "2026-12-04T13:11:22",
+      "summary": "  3 passed (2.8s)",
+      "approved_sha256": "060f29b845891e20eb5fce6c69b7bee243f226c3272a58ca4fd676e54b76234e",
+      "code_sha256": "ced7e7695f322e8783f89c25086340cde0c828733d6f860ada846ade9b816c87",
+      "reopens": 0
+    },
+    {
+      "check": "verify-secrets",
+      "target": "admin-cli",
+      "command": "python3 {hub}/skills/verify-secrets/scan.py .",
+      "exit_code": 0,
+      "at": "2026-12-04T13:12:39",
+      "summary": "no secrets found in admin-cli",
+      "approved_sha256": "060f29b845891e20eb5fce6c69b7bee243f226c3272a58ca4fd676e54b76234e",
+      "code_sha256": "a6d5df49e08ed756d23fc83cc6f7077d247f3a78d059b67742d829b441cbec57",
+      "reopens": 0
+    },
+    {
+      "check": "verify-e2e",
+      "target": "workspace",
+      "command": "docker compose -p ticketing-verify up -d --build --wait && cd e2e-tests && npm run test:api && npm run test:ui",
+      "exit_code": 0,
+      "at": "2026-12-04T13:13:11",
+      "summary": "  3 passed (2.7s)",
+      "approved_sha256": "060f29b845891e20eb5fce6c69b7bee243f226c3272a58ca4fd676e54b76234e",
+      "code_sha256": "ff1a81482006fd902a503b7ee5cdee61b4183ca54cee72496c30abaa22073a28",
+      "reopens": 0
+    },
+    {
+      "check": "verify-secrets",
+      "target": "admin-cli",
+      "command": "python3 {hub}/skills/verify-secrets/scan.py .",
+      "exit_code": 0,
+      "at": "2026-12-04T13:15:15",
+      "summary": "no secrets found in admin-cli",
+      "approved_sha256": "b86196c9bd0f526fe15bf0507c7cbafbcb8e7d44136070609f4854d79026aabc",
+      "code_sha256": "7a34d924c902e6c8e5bbf82ceab483560f4a8e8633096b1a65be04a7b8f145e5",
+      "reopens": 0
+    },
+    {
+      "check": "verify-e2e",
+      "target": "workspace",
+      "command": "docker compose -p ticketing-verify up -d --build --wait && cd e2e-tests && npm run test:api && npm run test:ui",
+      "exit_code": 0,
+      "at": "2026-12-04T13:15:34",
+      "summary": "  3 passed (2.7s)",
+      "approved_sha256": "b86196c9bd0f526fe15bf0507c7cbafbcb8e7d44136070609f4854d79026aabc",
+      "code_sha256": "f28f79562ec4408dc5058c2e71118b97e0846885de5cacdfc16499a80b6b749f",
+      "reopens": 0
+    }
+  ]
+}

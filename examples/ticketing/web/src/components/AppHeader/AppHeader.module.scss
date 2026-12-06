@@ -1,0 +1,28 @@
+@use "../../styles/tokens" as *;
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: $space-4 0;
+  border-bottom: 1px solid $color-border;
+  margin-bottom: $space-6;
+}
+
+.brand {
+  font-weight: 700;
+  font-size: 1.2rem;
+  color: $color-fg;
+  text-decoration: none;
+}
+
+.link {
+  margin-left: $space-4;
+  color: $color-muted;
+  text-decoration: none;
+
+  &.active {
+    color: $color-accent;
+    font-weight: 600;
+  }
+}

@@ -1,0 +1,5 @@
+@use "../../styles/tokens" as *;
+
+.muted { color: $color-muted; }
+.error { color: $color-error; }
+.warning { color: $color-warning; }

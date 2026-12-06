@@ -1,0 +1,116 @@
+{
+  "runs": [
+    {
+      "repo": "web",
+      "command": "npm test",
+      "exit_code": 0,
+      "at": "2026-12-04T12:56:38",
+      "seconds": 0.9,
+      "summary": "# duration_ms 292.527292",
+      "approved_sha256": "5d08920729dfee46b46db5c6ae8a6e46662adab84666098eb28ade23c2e6d79f",
+      "code_sha256": "ad45ba029961ba88afd9c06ccafb8cdd7435494bea46ac3696c6daf7da1848e6",
+      "reopens": 0
+    },
+    {
+      "repo": "web",
+      "command": "npm test",
+      "exit_code": 0,
+      "at": "2026-12-04T12:58:08",
+      "seconds": 0.9,
+      "summary": "# duration_ms 304.9825",
+      "approved_sha256": "5d08920729dfee46b46db5c6ae8a6e46662adab84666098eb28ade23c2e6d79f",
+      "code_sha256": "ad45ba029961ba88afd9c06ccafb8cdd7435494bea46ac3696c6daf7da1848e6",
+      "reopens": 0
+    },
+    {
+      "repo": "web",
+      "command": "npm test",
+      "exit_code": 0,
+      "at": "2026-12-04T13:01:14",
+      "seconds": 0.9,
+      "summary": "# duration_ms 299.0005",
+      "approved_sha256": "27b86b2f332a2aef220c1e56775f8d75401e5be768b3e50b48fba8e97f491eb4",
+      "code_sha256": "ad45ba029961ba88afd9c06ccafb8cdd7435494bea46ac3696c6daf7da1848e6",
+      "reopens": 0
+    },
+    {
+      "repo": "e2e-tests",
+      "command": "npm test",
+      "exit_code": 0,
+      "at": "2026-12-04T13:01:47",
+      "seconds": 6.7,
+      "summary": "  18 passed (6.2s)",
+      "approved_sha256": "27b86b2f332a2aef220c1e56775f8d75401e5be768b3e50b48fba8e97f491eb4",
+      "code_sha256": "3ea414893de08f353449ed5b545a9caf8c969f8f6b9484ed6a7f50cd30f033e7",
+      "reopens": 0
+    }
+  ],
+  "checks": [
+    {
+      "check": "verify-secrets",
+      "target": "web",
+      "command": "python3 {hub}/skills/verify-secrets/scan.py .",
+      "exit_code": 0,
+      "at": "2026-12-04T12:56:43",
+      "summary": "no secrets found in web",
+      "approved_sha256": "5d08920729dfee46b46db5c6ae8a6e46662adab84666098eb28ade23c2e6d79f",
+      "code_sha256": "ad45ba029961ba88afd9c06ccafb8cdd7435494bea46ac3696c6daf7da1848e6",
+      "reopens": 0
+    },
+    {
+      "check": "verify-e2e",
+      "target": "workspace",
+      "command": "docker compose -p ticketing-verify up -d --build --wait && cd e2e-tests && npm run test:api && npm run test:ui",
+      "exit_code": 127,
+      "at": "2026-12-04T12:57:10",
+      "summary": "sh: playwright: command not found",
+      "approved_sha256": "5d08920729dfee46b46db5c6ae8a6e46662adab84666098eb28ade23c2e6d79f",
+      "code_sha256": "c4f9e346725c774be8871450ab0c4f92ec9d13d8b66d08528b5f001d3679ca6e",
+      "reopens": 0
+    },
+    {
+      "check": "verify-e2e",
+      "target": "workspace",
+      "command": "docker compose -p ticketing-verify up -d --build --wait && cd e2e-tests && npm run test:api && npm run test:ui",
+      "exit_code": 0,
+      "at": "2026-12-04T12:57:30",
+      "summary": "  2 passed (3.0s)",
+      "approved_sha256": "5d08920729dfee46b46db5c6ae8a6e46662adab84666098eb28ade23c2e6d79f",
+      "code_sha256": "c4f9e346725c774be8871450ab0c4f92ec9d13d8b66d08528b5f001d3679ca6e",
+      "reopens": 0
+    },
+    {
+      "check": "verify-secrets",
+      "target": "web",
+      "command": "python3 {hub}/skills/verify-secrets/scan.py .",
+      "exit_code": 0,
+      "at": "2026-12-04T13:01:14",
+      "summary": "no secrets found in web",
+      "approved_sha256": "27b86b2f332a2aef220c1e56775f8d75401e5be768b3e50b48fba8e97f491eb4",
+      "code_sha256": "ad45ba029961ba88afd9c06ccafb8cdd7435494bea46ac3696c6daf7da1848e6",
+      "reopens": 0
+    },
+    {
+      "check": "verify-secrets",
+      "target": "e2e-tests",
+      "command": "python3 {hub}/skills/verify-secrets/scan.py .",
+      "exit_code": 0,
+      "at": "2026-12-04T13:01:15",
+      "summary": "no secrets found in e2e-tests",
+      "approved_sha256": "27b86b2f332a2aef220c1e56775f8d75401e5be768b3e50b48fba8e97f491eb4",
+      "code_sha256": "3ea414893de08f353449ed5b545a9caf8c969f8f6b9484ed6a7f50cd30f033e7",
+      "reopens": 0
+    },
+    {
+      "check": "verify-e2e",
+      "target": "workspace",
+      "command": "docker compose -p ticketing-verify up -d --build --wait && cd e2e-tests && npm run test:api && npm run test:ui",
+      "exit_code": 0,
+      "at": "2026-12-04T13:01:38",
+      "summary": "  3 passed (2.7s)",
+      "approved_sha256": "27b86b2f332a2aef220c1e56775f8d75401e5be768b3e50b48fba8e97f491eb4",
+      "code_sha256": "57ae1123576fd1e1e7174a02363cb43537992860922233d3e0cde1ecdf1cc054",
+      "reopens": 0
+    }
+  ]
+}

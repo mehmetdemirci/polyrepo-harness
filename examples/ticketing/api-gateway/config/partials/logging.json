@@ -1,0 +1,5 @@
+"telemetry/logging": {
+      "level": "INFO",
+      "prefix": "[KRAKEND]",
+      "stdout": true
+    }

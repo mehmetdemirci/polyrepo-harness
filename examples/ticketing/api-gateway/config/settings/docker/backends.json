@@ -1,0 +1,4 @@
+{
+  "booking_api": "http://booking-api:8001",
+  "notification_service": "http://notification-api:8081"
+}

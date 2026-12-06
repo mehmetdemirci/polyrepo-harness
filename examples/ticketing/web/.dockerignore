@@ -1,0 +1,7 @@
+node_modules
+dist
+server/dist
+.git
+Dockerfile
+.dockerignore
+README.md

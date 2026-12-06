@@ -1,0 +1,115 @@
+# Ticketing demo: web, api-gateway, booking-api, 2 event-publisher replicas,
+# notification-api, notification-worker, MongoDB and RabbitMQ.
+# It lives in the knowledge repo, which no service owns. Its build contexts are the
+# repos beside it: `docker compose up -d --build` here builds them. TICKETING_ROOT
+# points the builds at another folder of them, such as a task's view (.worktrees/<id>/).
+name: ticketing-demo
+
+# Every app picks its configuration file by environment name, here "docker":
+# .NET hosts read appsettings.docker.json, web reads server/config/config.docker.json,
+# and api-gateway uses config/settings/docker on top of config/settings/shared.
+x-dotnet-env: &dotnet-env
+  DOTNET_ENVIRONMENT: docker
+
+x-event-publisher: &event-publisher
+  build: "${TICKETING_ROOT:-..}/event-publisher"
+  restart: unless-stopped
+  depends_on:
+    mongo: { condition: service_healthy }
+    rabbitmq: { condition: service_healthy }
+    booking-api: { condition: service_started }
+
+services:
+  mongo:
+    image: mongo:9.0
+    # Single-node replica set: multi-document transactions require a replica set.
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports: ["127.0.0.1:27017:27017"]
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      # Initiates the replica set on first run; healthy once this node is PRIMARY.
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "try { if (rs.status().myState !== 1) quit(1) } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }); quit(1) }"
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 5s
+
+  rabbitmq:
+    image: rabbitmq:4.4-management
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672" # management UI (guest / guest)
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 10s
+
+  booking-api:
+    build: "${TICKETING_ROOT:-..}/booking-api"
+    restart: unless-stopped
+    environment:
+      <<: *dotnet-env
+      PORT: "8001"
+    depends_on:
+      mongo: { condition: service_healthy }
+
+  # Two explicit replicas with static indexes (compose --scale cannot assign indexes).
+  # Replica i relays outbox partitions where partition % Outbox:ReplicaCount (2, appsettings.docker.json) == i.
+  event-publisher-0:
+    <<: *event-publisher
+    environment:
+      <<: *dotnet-env
+      REPLICA_INDEX: "0"
+
+  event-publisher-1:
+    <<: *event-publisher
+    environment:
+      <<: *dotnet-env
+      REPLICA_INDEX: "1"
+
+  # notification-service: one repo, two images (Dockerfile targets).
+  notification-api:
+    build: { context: "${TICKETING_ROOT:-..}/notification-service", target: api }
+    restart: unless-stopped
+    environment:
+      <<: *dotnet-env
+      PORT: "8081"
+    depends_on:
+      mongo: { condition: service_healthy }
+
+  notification-worker:
+    build: { context: "${TICKETING_ROOT:-..}/notification-service", target: worker }
+    restart: unless-stopped
+    environment:
+      <<: *dotnet-env
+    depends_on:
+      mongo: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  api-gateway:
+    build: "${TICKETING_ROOT:-..}/api-gateway"
+    restart: unless-stopped
+    environment:
+      APP_ENV: docker # config/settings/shared + config/settings/docker
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on: [booking-api, notification-api]
+
+  # Serves the SPA and GET /api/me/overview; proxies every other /api/* to the gateway.
+  web:
+    build: "${TICKETING_ROOT:-..}/web"
+    restart: unless-stopped
+    ports: ["127.0.0.1:8080:3000"]
+    environment:
+      PORT: "3000"
+      APP_ENV: docker # server/config/config.docker.json
+    depends_on: [api-gateway]
+
+volumes:
+  mongo-data:

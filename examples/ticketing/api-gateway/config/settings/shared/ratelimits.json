@@ -1,0 +1,3 @@
+{
+  "create_booking": { "max_rate": 100, "every": "1s", "client_max_rate": 10, "client_capacity": 10, "strategy": "ip" }
+}
