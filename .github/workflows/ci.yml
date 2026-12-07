@@ -6,6 +6,7 @@ on:
     branches: [main]  # a branch is checked through its PR, once; tags go to release.yml
   pull_request:
   workflow_call:      # release.yml runs these checks before it publishes
+  workflow_dispatch:  # by hand: the only run that includes the macOS job
 
 permissions:
   contents: read
@@ -19,6 +20,7 @@ jobs:
         python: ["3.8", "3.x"]
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }  # the release tags: a test checks the templates each release had are kept
       - uses: actions/setup-python@v7
         with: { python-version: "${{ matrix.python }}" }
       - name: Script and hook tests
@@ -27,10 +29,14 @@ jobs:
   macos:
     # The README says tested on macOS: the only job on a file system that ignores letter case (the hub's records in
     # any case, tests marked darwin) and with /bin/bash 3.2, the oldest bash the demo scripts promise. The Docker demo
-    # stays on Linux (demo.yml): macOS runners have no Docker.
+    # stays on Linux (demo.yml): macOS runners have no Docker. It runs only when ci is started by hand (Actions › ci ›
+    # Run workflow): hosted macOS runners short of capacity left pushes red and held a release for no fault in the code,
+    # and the maintainer runs the suite on macOS before each push.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
       - uses: actions/setup-python@v7
         with: { python-version: "3.x" }
       - name: Script and hook tests

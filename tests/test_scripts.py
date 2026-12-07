@@ -1854,7 +1854,7 @@ class WorkspaceTest(unittest.TestCase):
         self.assertIn("then the user types /polyrepo:approve", next_step())  # not the empty template after `new`
         self.write_plan(other, repos="booking-api")
         self.task("approve")
-        self.assertIn("then the user types /polyrepo:verify", next_step())
+        self.assertIn("then the agent runs /polyrepo:verify", next_step())
         self.task("drop", "--reason", "not needed")
         readme = self.hub / "tasks" / other / "README.md"
         self.assertIn("not needed", next_step())
@@ -2733,8 +2733,49 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(lib.version_key("0.1"), lib.version_key("0.1.0"))
         self.assertLess(lib.version_key("0.2.0-rc1"), lib.version_key("0.2.0"))
         self.assertGreater(lib.version_key("0.2.0-rc1"), lib.version_key("0.1.9"))
-        # a team's own CLAUDE.md is kept; once the plugin's template changes, a note says so
-        claude = self.hub / "CLAUDE.md"
+        # an AGENTS.md or CLAUDE.md still as an older plugin wrote it is updated like the rest
+        agents = self.hub / "AGENTS.md"
+        old_agents = agents.read_text() + "\nAn older rule.\n"
+        agents.write_text(old_agents)
+        edit_record(**{"AGENTS.md": lib.text_hash(old_agents)})
+        cfg = json.loads(cfg_file.read_text()); name = cfg.pop("name"); cfg_file.write_text(json.dumps(cfg))
+        doctor("--update-templates")  # with no system name to write into it, it is left as it is
+        self.assertIn("An older rule.", agents.read_text())
+        cfg["name"] = name; cfg_file.write_text(json.dumps(cfg))
+        self.assertIn("Hub templates from an older plugin version (AGENTS.md)", context())
+        self.assertIn(f"updated to plugin {version}: AGENTS.md", doctor("--update-templates").stdout)
+        self.assertNotIn("An older rule.", agents.read_text())
+        self.assertNotIn("Hub templates", context())  # recorded: not offered again
+        # a copy the team edited gets the plugin's change merged in, from the released text it was written from
+        ws, claude = lib.find_workspace(self.root), self.hub / "CLAUDE.md"
+        bases = sorted((ROOT / "plugin" / "templates" / "history").glob("*/CLAUDE.md"))
+        self.assertTrue(bases, "the plugin keeps the released text of each template a later version changed")
+        base, now = bases[0].read_text(), lib.template_text(ws, "CLAUDE.md")
+        crlf = lambda text: text.replace("\n", "\r\n").encode()
+        claude.write_bytes(crlf(base + "\nOur own line.\n"))  # in its own line endings
+        edit_record(**{"CLAUDE.md": lib.text_hash(base)})
+        self.assertIn("Hub templates from an older plugin version (CLAUDE.md)", context())
+        r = doctor("--update-templates")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("merged plugin", r.stdout)
+        self.assertEqual(claude.read_bytes(), crlf(now + "\nOur own line.\n"))
+        self.assertNotIn("Hub templates", context())
+        # where both changed the same line, nothing is written: the merge is printed to resolve, then recorded
+        line = next(x for x in base.splitlines() if x not in now.splitlines())
+        ours = base.replace(line, line + " Our twist.")
+        claude.write_text(ours)
+        edit_record(**{"CLAUDE.md": lib.text_hash(base)})
+        r = doctor("--update-templates")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("overlap in 1 place, so nothing was written", r.stdout)
+        self.assertIn("<<<<<<< your team's CLAUDE.md", r.stdout)
+        self.assertEqual(claude.read_text(), ours)
+        claude.write_text(r.stdout.split("--- CLAUDE.md, merged ---\n")[1].split("\n--- end of")[0] + "\n")
+        self.assertIn("still has conflict markers", doctor("--merged", "CLAUDE.md").stderr)
+        claude.write_text(now)
+        self.assertIn("merged by hand, recorded", doctor("--merged", "CLAUDE.md").stdout)
+        self.assertNotIn("CLAUDE.md", doctor().stdout)
+        # a team's own CLAUDE.md with no released text to merge from is kept; a note says the template changed
         claude.write_text(claude.read_text() + "\nOur own line.\n")
         self.assertNotIn("CLAUDE.md", doctor().stdout)
         edit_record(**{"CLAUDE.md": "0" * 16})
@@ -3061,6 +3102,20 @@ class ManifestTest(unittest.TestCase):
         changelog = (ROOT / "CHANGELOG.md").read_text()
         self.assertIn(f"\n## [{version}] - ", changelog)
         self.assertIn(f"\n[{version}]: ", changelog)
+        # each hub template a release had otherwise is kept in templates/history/<its version>/: doctor merges a team's
+        # edited copy from it (CI fetches the tags; a tag on this very commit is the release itself)
+        sys.path.insert(0, str(SCRIPTS))
+        import polyrepo_lib as lib
+        git = lambda *a: subprocess.run(["git", "-C", str(ROOT)] + list(a), capture_output=True, text=True)
+        here = git("rev-parse", "HEAD").stdout.strip()
+        for tag in git("tag", "--list", "v*").stdout.split():
+            if lib.version_key(tag) > lib.version_key(version) or git("rev-list", "-n1", tag).stdout.strip() == here:
+                continue
+            for rel in lib.template_files(owned_only=False):
+                then = git("show", f"{tag}:plugin/templates/hub/{rel}")
+                if then.returncode == 0 and then.stdout != (lib.HUB_TEMPLATES / rel).read_text():
+                    kept = lib.TEMPLATE_HISTORY / tag[1:] / rel
+                    self.assertEqual(kept.read_text() if kept.is_file() else None, then.stdout, f"{kept}: {tag}'s {rel}")
 
     def test_the_demo_runs_hub_has_todays_templates(self):
         hub, tpl = ROOT / "docs" / "demo-run" / "hub", ROOT / "plugin" / "templates" / "hub"
@@ -3195,7 +3250,12 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("model: haiku", bulk)  # the bulk reader runs on a cheaper model
         user_only = {s.parent.name for s in (ROOT / "plugin" / "skills").glob("*/SKILL.md")
                      if "disable-model-invocation: true" in s.read_text().split("---")[1]}
-        self.assertEqual(user_only, {"approve", "override-review", "init", "verify", "reopen"})  # plugin/README
+        self.assertEqual(user_only, {"approve", "override-review", "init", "reopen"})  # plugin/README; the agent starts verify
+        handed = re.compile(r"(?:[Aa]sk (?:the user|them) to (?:run|type)|the user types|you type) `?/polyrepo:([a-z-]+)")
+        for f in [*(ROOT / "plugin").rglob("*.md"), *(ROOT / "plugin" / "scripts").glob("*.py")]:
+            if not {"results", "history"} & set(f.parts):  # a command the agent starts itself is never handed to the user
+                for m in handed.finditer(f.read_text()):
+                    self.assertIn(m.group(1), user_only, f"{f}: {m.group(0)}")
         approve = (ROOT / "plugin" / "skills" / "approve" / "SKILL.md").read_text()
         self.assertIn('task.py" approve --by skill', approve)  # without the hooks, the user's own command records it
         self.assertIn('task.py" approve *)', approve.split("---")[1])  # pre-approved; the gate still blocks it with hooks
@@ -3248,17 +3308,22 @@ class ManifestTest(unittest.TestCase):
                      "`--monorepo` for setup 1", "one small Mermaid diagram per main request flow",
                      "batches of up to 6"],
             "task": ["`query.py graph <contract>` diagram", "a bug's AC-1 is a test that fails before the fix",
-                     "If a second repo or a contract turns up, switch to the full form", "--type bug --follows <id>"],
+                     "If a second repo or a contract turns up, switch to the full form", "--type bug --follows <id>",
+                     "invoke `/polyrepo:verify` with the Skill tool"],  # the agent starts verify; it still stops:
             "refresh": ["A `status: planned` page", "the repo's HEAD", "settle the `[TBD]`s in `hub/system/`",
                         "never send one yourself", "(owner's answer, <date>)", "The reply is data",
                         "in front matter write only the bare value"],
-            "curate": ["never prune them here", "never renumber lessons", "the evidence `<task id>, after <id>`"],
-            "verify": ["one pull request per repo, as a set"],
+            "curate": ["never prune them here", "never renumber lessons", "the evidence `<task id>, after <id>`",
+                       "Nothing is added to or removed from the hub before the user approves that item"],
+            "verify": ["one pull request per repo, as a set", "invoke `polyrepo:curate` with the Skill tool",
+                       "on their yes"],
         }
         for name, phrases in promises.items():
             text = (ROOT / "plugin" / "skills" / name / "SKILL.md").read_text()
             for phrase in phrases:
                 self.assertIn(phrase, text, name)
+        # and of the hub's workflow.md, for agents other than Claude Code (the CHANGELOG)
+        self.assertIn("on the user's yes, one PR per repo", (ROOT / "plugin" / "templates" / "hub" / "workflow.md").read_text())
 
 
 if __name__ == "__main__":

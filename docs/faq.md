@@ -49,7 +49,7 @@ There is no fixed limit. For the demo's eight repos `init` took a few minutes ([
 Type `/polyrepo:approve` again or run the reviewer again; what each hook's limit is and what happens past it: [when the check itself fails](workflow.md#what-the-plan-gate-checks).
 
 **Does it send my code anywhere?**
-polyrepo-harness's scripts make no network calls of their own and write only inside your workspace, apart from a temporary git index for the code fingerprint, in your system's temp folder and deleted right after. `task.py run` executes the test commands you approved, which do whatever those commands do. Claude Code works with your code as it always does.
+polyrepo-harness's scripts make no network calls of their own and write only inside your workspace, apart from a temporary git index for the code fingerprint and, at a template update, temporary copies to merge, in your system's temp folder and deleted right after. `task.py run` executes the test commands you approved, which do whatever those commands do. Claude Code works with your code as it always does.
 
 **Does it work with other AI tools?**
 The knowledge does: it is plain Markdown with an `AGENTS.md` entry point. The automation (skills, hooks, subagents) is Claude Code specific.
@@ -67,11 +67,10 @@ Both, and one repo is enough. On an existing system (brownfield), `init` maps th
 The code wins. Run `/polyrepo:refresh <repo>`; `/polyrepo:status` lists pages whose repo moved since they were written.
 
 **I updated the plugin. Does my hub need anything?**
-Its templates (`workflow.md`, `tasks/_template/`) are copies made by the version that wrote the hub; `hub/polyrepo.json` records that version and a hash of what each file was written from (`templates`).
+(To update: [Install](../README.md#install).) Its templates (`workflow.md`, `tasks/_template/`, `CLAUDE.md`, `AGENTS.md`) are copies made by the version that wrote the hub; `hub/polyrepo.json` records that version and a hash of what each file was written from (`templates`).
 - **An untouched template changed:** the session start says so, and the agent offers to write the new one (`workspace.py doctor --update-templates`); commit the hub so the team gets it.
-- **A file your team changed** is never overwritten, committed or not: doctor notes it, you merge by hand, and once you tell the agent, it records the merge (`doctor --merged <file>`) so the file stops being named.
+- **A file your team changed** is never written over, committed or not: the same command merges the plugin's change into it, from the text the hub got (for each template a release changes, the plugin keeps the text the releases before had), so your team's lines stay. Where both changed the same lines, it writes nothing and prints the merge with conflict markers; the agent resolves it with you, writes the file and records it (`doctor --merged <file>`) so the file stops being named. A copy from a version the plugin keeps no text of is only noted, to merge by hand.
 - **Templates from a newer plugin** (a teammate updated first): it tells you to update the plugin instead, so two versions don't swap them back and forth.
-- **`hub/CLAUDE.md` and `AGENTS.md`** are yours after init: doctor only notes when the plugin's template for them changed.
 - **The rest of the setup:** ask the agent to run `workspace.py doctor`, which checks Python and git, the config, each repo's folder and test command, the peer hubs and the required extensions. To run it yourself, find the script with `find ~/.claude/plugins -name workspace.py -path '*polyrepo*'`.
 
 Next: [a real run](demo-run/).

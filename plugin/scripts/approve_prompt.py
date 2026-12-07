@@ -80,7 +80,7 @@ def main() -> None:
             sys.exit(0)
         args = base + ["reopen", task_id, "--reason", reason]
         ok = ("The user reopened the task: {out} Fix what the PR review asked for, in the same approved scope, "
-              "then ask the user to run /polyrepo:verify.")
+              "then run /polyrepo:verify.")
     else:
         if not rest:
             say("[polyrepo] The user typed /polyrepo:override-review without a reason; nothing changed.",

@@ -1,7 +1,7 @@
 {
   "name": "polyrepo",
   "displayName": "Polyrepo Harness",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "One map of your multi-repo system (brownfield or greenfield), a plan you approve before any code changes, evidence and an independent review before done, and lessons that become rules.",
   "author": {
     "name": "Mehmet Demirci",

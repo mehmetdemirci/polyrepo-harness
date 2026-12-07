@@ -45,9 +45,11 @@
 
     workspace.py doctor [<root>] [--update-templates] [--merged <file> ...]
         Check the setup: Python and git, the hub's config, each repo's folder and test command, peer
-        hubs, required extensions, and whether the hub's templates (workflow.md, tasks/_template/) are
-        this plugin version's. --update-templates copies those two over; hub/CLAUDE.md and AGENTS.md
-        are only reported, since a team may have edited them. --merged records that a person merged this
+        hubs, required extensions, and whether the hub's templates (workflow.md, tasks/_template/,
+        CLAUDE.md, AGENTS.md) are this plugin version's. --update-templates writes this version's over
+        each copy still as the plugin wrote it, and merges the plugin's change into one the team edited,
+        keeping the team's lines; where both changed the same lines it writes nothing and prints the
+        merge with conflict markers to resolve. --merged records that a person merged this
         version's template into the hub's copy (e.g. workflow.md), so doctor stops naming it. Exit code 1 if
         something needs fixing.
 """
@@ -63,10 +65,11 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from polyrepo_lib import (APPROVAL, CONFIG, HUB_TEMPLATES, MARKER, MARKER_VERSION, TEAM_OWNED, WorkspaceError,  # noqa: E402
-                          extensions, find_workspace, own_repo, plugin_version, read_front_matter, read_marker, same_folder,
-                          scanned, template_files, template_record, template_state, template_text, valid_task_id,
-                          write_marker)
+from polyrepo_lib import (APPROVAL, CONFIG, CONFLICT_MARK, HUB_TEMPLATES, MARKER, MARKER_VERSION, TEAM_OWNED,  # noqa: E402
+                          WorkspaceError,
+                          extensions, find_workspace, hub_text, merge_template, own_repo, plugin_version,
+                          read_front_matter, read_marker, same_folder, scanned, template_base, template_files,
+                          template_record, template_state, template_text, valid_task_id, write_marker, write_text)
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 # Measured on the demo system (6, 8 and 18 repos: 1.2, 2.5 and 2.6 minutes); estimate() scales them by repo count.
@@ -700,7 +703,37 @@ def doctor(root: Path, update: bool, merged=None) -> None:
             problems.append(f"required extension {n}: missing from {ws.hub_path}/skills/; approval refuses until it's back")
     newer, t = template_state(ws)
     plugin = f"the plugin's templates are in {HUB_TEMPLATES}"
-    if newer and t["update"]:
+    if update and not newer:
+        merged = []
+        for rel in t["merge"]:
+            text, conflicts = merge_template(ws, rel, hub_text(ws, rel) or "",
+                                             template_base(ws, rel, ws.config["templates"]["files"].get(rel)) or "")
+            if text is None:
+                (t["review"] if rel in TEAM_OWNED else t["edited"]).append(rel)
+            elif conflicts:
+                problems.append(f"{rel}: your team's edits and the plugin's change overlap in {conflicts} "
+                                f"place{'s' if conflicts > 1 else ''}, so nothing was written. Resolve the merge "
+                                "printed below: keep your team's text and the plugin's change where both fit, ask the "
+                                f"user where they contradict, write the result to {ws.hub_path}/{rel}, then "
+                                f"`workspace.py doctor --merged {rel}`\n--- {rel}, merged ---\n{text.rstrip()}\n"
+                                f"--- end of {rel} ---")
+            else:
+                try:  # in the line endings the team's copy has; a failed write leaves it as it was
+                    crlf = b"\r\n" in (ws.hub / rel).read_bytes()
+                    write_text(ws.hub / rel, text, newline="\r\n" if crlf else "\n")
+                    merged.append(rel)
+                except OSError as e:
+                    problems.append(f"{rel}: not merged, the hub's copy is as it was ({e})")
+        if merged:
+            cfg_file = ws.hub / CONFIG
+            cfg = json.loads(cfg_file.read_text(encoding="utf-8"))
+            cfg["templates"] = template_record(ws, merged, cfg["templates"])
+            cfg_file.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+            ws.config = cfg
+            notes.append(f"merged plugin {plugin_version()}'s changes into {', '.join(merged)}, keeping your team's "
+                         "edits; check the hub's diff and commit it")
+        t["merge"] = []
+    if newer and (t["update"] or t["merge"]):
         problems.append(f"the hub's templates are from plugin {ws.config['templates'].get('version')}, newer than "
                         f"this one ({plugin_version()}): update the plugin, not the hub")
     elif t["update"] and update:
@@ -718,15 +751,16 @@ def doctor(root: Path, update: bool, merged=None) -> None:
                 cfg.get("templates"), dict) else None)
             cfg_file.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
             notes.append(f"updated to plugin {plugin_version()}: {', '.join(t['update'])}; commit the hub")
-    elif t["update"]:
-        problems.append(f"hub templates from an older plugin version: {', '.join(t['update'])}. "
-                        "workspace.py doctor --update-templates writes this version's")
+    elif t["update"] or t["merge"]:
+        problems.append(f"hub templates from an older plugin version: {', '.join(t['update'] + t['merge'])}. "
+                        "workspace.py doctor --update-templates writes this version's, merged into those your team "
+                        "edited")
     if t["edited"] and not newer:
         notes.append(f"{', '.join(t['edited'])}: the plugin changed {'it' if len(t['edited']) == 1 else 'them'} "
                      f"and so did your team, so merge by hand ({plugin}), then "
                      f"`workspace.py doctor --merged {' '.join(t['edited'])}`")
     if t["review"] and not newer:
-        notes.append(f"{' and '.join(t['review'])}: the plugin's template changed since init; yours stays as it is, "
+        notes.append(f"{' and '.join(t['review'])}: the plugin's template changed since init and your team edited yours, so it stays as it is; "
                      f"compare by hand if you like ({plugin}); `workspace.py doctor --merged <file>` once done")
     for line in problems:
         print(f"problem: {line}")
@@ -752,6 +786,9 @@ def mark_merged(root: Path, rels) -> None:
     newer, state = template_state(ws)
     if newer:
         sys.exit("polyrepo: the hub's templates come from a newer plugin version; update the plugin first.")
+    marked = [r for r in rels if CONFLICT_MARK.search(hub_text(ws, r) or "")]
+    if marked:
+        sys.exit(f"polyrepo: {', '.join(marked)} still has conflict markers from the merge; resolve each one first.")
     untouched = [r for r in rels if r in state["update"]]
     if untouched:
         sys.exit(f"polyrepo: {', '.join(untouched)} is still as an older plugin wrote it: nothing to merge. "

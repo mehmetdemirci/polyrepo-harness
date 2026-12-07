@@ -2,6 +2,13 @@
 
 All notable changes to the `polyrepo` plugin. Versions follow [semantic versioning](https://semver.org); each one is a git tag `v<version>` and a GitHub release.
 
+## [0.2.0] - 2026-12-07
+
+### Changed
+- `/polyrepo:verify` starts on its own: once an approved task's build is done, the agent runs the tests, the team's checks and the independent review, closes the task, and stops for your lessons and before any push. `/polyrepo:approve` and `/polyrepo:override-review` stay yours to type.
+- A plugin update reaches the hub templates your team edited too, the hub's `CLAUDE.md` and `AGENTS.md` included: `workspace.py doctor --update-templates` (offered at session start) merges the plugin's change in and keeps your team's lines. Where both changed the same lines it writes nothing and shows the agent the conflict to resolve with you.
+- The hub's `workflow.md`, for agents other than Claude Code, asks for the user's approval of each lesson and their yes before the pull requests.
+
 ## [0.1.0] - 2026-12-07
 
 First public release.
@@ -34,4 +41,5 @@ First public release.
 - `examples/support`: a third team with no code yet (setup 2), whose first task plans a new repo from the other two teams' contracts, read from their hubs through `peers`.
 - Docs and tooling: an eval suite in `plugin/evals/` for `claude plugin eval` (with and without the plugin, on the ticketing demo: the plan gate under pressure, and a rule only a past PR review taught), a recorded [demo run](docs/demo-run/) with the hub as it left it, and CI on pushes to main and on PRs, on Linux and macOS, which a release runs again before it publishes.
 
+[0.2.0]: https://github.com/mehmetdemirci/polyrepo-harness/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mehmetdemirci/polyrepo-harness/releases/tag/v0.1.0

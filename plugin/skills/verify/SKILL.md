@@ -1,8 +1,7 @@
 ---
 name: verify
 description: >-
-  Takes the active polyrepo-harness task through Verify, Review and Release: each acceptance criterion with evidence, each scoped repo's approved tests recorded, every contract's producers and consumers checked, an independent code review, then the done gate, the task's lessons and one pull request per repo. The user types it when the build is finished; the agent asks them to.
-disable-model-invocation: true
+  Verifies, reviews, closes and releases the active polyrepo-harness task: evidence, the approved tests, an independent review, lessons, PRs. Use when its build is done.
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/task.py" *) Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/workspace.py" *) Bash(git -C * status *) Bash(git -C * diff *) Read Grep Glob Edit Write Skill
 ---
 

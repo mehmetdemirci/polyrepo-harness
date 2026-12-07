@@ -27,7 +27,7 @@ claude plugin marketplace add mehmetdemirci/polyrepo-harness
 claude plugin install polyrepo@polyrepo-harness
 ```
 
-Requires Claude Code (its hooks do the gating), `git` and Python 3.8+ (standard library only); tested on macOS and Linux. The demo scripts also need `bash`. The plugin is named `polyrepo` (its commands are `/polyrepo:*`); the repo and its marketplace are `polyrepo-harness`. New here? [Try it on the demo](#try-it-on-the-demo).
+Requires Claude Code (its hooks do the gating), `git` and Python 3.8+ (standard library only); tested on macOS and Linux. The demo scripts also need `bash`. The plugin is named `polyrepo` (its commands are `/polyrepo:*`); the repo and its marketplace are `polyrepo-harness`. To update, run `claude plugin marketplace update polyrepo-harness` and `claude plugin update polyrepo@polyrepo-harness` (or use the plugin's Update button in the desktop app), then start a new session; the [FAQ](docs/faq.md) says what your hub needs then. New here? [Try it on the demo](#try-it-on-the-demo).
 
 ## Three ideas
 
@@ -93,7 +93,7 @@ The demo repos have no remote: to try the push and PR steps, add your own (`git 
 | `/polyrepo:ask <question>` | Who publishes, consumes, calls or owns something; the service graph | you or the agent |
 | `/polyrepo:task <title> [--type feature\|bug\|chore] [--follows <id>]` | Intent, spec and plan, stop for approval, then build; with a task's id instead, resume it | you or the agent |
 | `/polyrepo:approve` | Approve intent, spec and plan | **only you** |
-| `/polyrepo:verify` | Evidence per criterion and repo, independent review, close, lessons, PR texts | you, when the agent asks |
+| `/polyrepo:verify` | Evidence per criterion and repo, independent review, close, lessons, PR texts | the agent, when the build is done (or you) |
 | `/polyrepo:reopen <id> <reason>` | Back to Build when a PR review asks for changes | you; when you give the agent the review's comments, it runs `task.py reopen` |
 | `/polyrepo:curate [<task id>]`, `/polyrepo:curate prune` | Keep a task's lessons, or prune stale ones | you or the agent |
 
@@ -103,7 +103,7 @@ Also `refresh`, `status` and `override-review`: [how the commands connect](docs/
 
 ## What the hooks enforce
 
-Each rule is a hook or script with a test in [`tests/`](tests/test_scripts.py); a second workflow runs both demo systems' containers end to end whenever `examples/` changes.
+Each rule is a hook or script with a test in [`tests/`](tests/test_scripts.py); a second workflow runs both demo systems' containers end to end whenever the demo code changes.
 
 | Rule | Enforced by |
 |---|---|

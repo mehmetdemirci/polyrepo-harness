@@ -56,7 +56,7 @@ def build(start: Path) -> str:
         if waiting:  # outside a skill the agent doesn't know where the plugin is: give the script's path
             task = f'python3 "{Path(__file__).resolve().parent / "task.py"}"'
             lines.append(f"[polyrepo] Awaiting merge: {', '.join(waiting[:3])}. Lessons and PR texts not written yet? "
-                         "Ask the user to type /polyrepo:verify, which resumes at the lessons (/polyrepo:curate, step 7), or at the PR texts once they are recorded. A PR review asks for changes: "
+                         "If the user wants them now, run /polyrepo:verify. A PR review asks for changes: "
                          f"{task} reopen <id> --reason; once merged, {task} merged <id>.")
     exts = extensions(ws)
     if exts:
@@ -69,13 +69,16 @@ def build(start: Path) -> str:
     if ws.enforce_plan:
         lines.append("[polyrepo] Plan gate is on: file edits in service repos wait for the active task's approved plan, and close refuses while a checkout changed outside the task's worktrees.")
     newer, t = template_state(ws)
-    if newer and t["update"]:
+    old = t["update"] + t["merge"]
+    if newer and old:
         lines.append("[polyrepo] The hub's templates are from a newer plugin version: tell the user to update the plugin.")
-    elif t["update"]:  # the plugin was updated, the hub still has the templates it was made with
+    elif old:  # the plugin was updated, the hub still has the templates it was made with
         doctor = Path(__file__).resolve().parent / "workspace.py"
-        lines.append(f"[polyrepo] Hub templates from an older plugin version ({', '.join(t['update'][:2])}"
-                     + (" ..." if len(t["update"]) > 2 else "") + f"): offer the user to update them; on their yes run `python3 \"{doctor}\" doctor --update-templates` (it "
-                     "rewrites only templates the team didn't change) and suggest committing the hub.")
+        lines.append(f"[polyrepo] Hub templates from an older plugin version ({', '.join(old[:2])}"
+                     + (" ..." if len(old) > 2 else "") + f"): offer the user to update them; on their yes run "
+                     f"`python3 \"{doctor}\" doctor --update-templates` (it merges the plugin's changes into those the "
+                     "team edited, keeping its lines, and prints any overlap for you to resolve with the user) and "
+                     "suggest committing the hub.")
     try:
         due = prune_candidates(ws)
     except (OSError, ValueError, IndexError):  # a hand-edited learnings.md or page: curate will say what's wrong

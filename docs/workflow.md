@@ -40,14 +40,14 @@ The stages are modelled on Anthropic's [AI-native SDLC playbook](https://claude.
 | `/polyrepo:ask <question>` | Answer who publishes, consumes, calls or owns something, and what a change would hit; draw the service graph |
 | `/polyrepo:task <title> [--type feature\|bug\|chore] [--follows <id>]`, `/polyrepo:task <id>` | Start or continue a change: intent, spec with acceptance criteria and contracts, plan, then stop for approval; then build. With a task's id, resume that task |
 | `/polyrepo:approve [repos]` | You approve the active task's intent, spec and plan (only you can run it) |
-| `/polyrepo:verify` | You start it when the build is done: verify each criterion and repo, check contracts, independent review, close, keep the lessons, PR texts |
+| `/polyrepo:verify` | The agent starts it when the build is done (you can type it too), and it stops for your lessons and before any push: verify each criterion and repo, check contracts, independent review, close, keep the lessons, PR texts |
 | `/polyrepo:override-review <reason>` | You overrule the reviewer's "changes requested" (only you can run it) |
 | `/polyrepo:reopen <id> <reason>` | You reopen a closed task when a PR review asks for changes (the agent can too, with `task.py reopen`) |
 | `/polyrepo:curate [<task id>]`, `/polyrepo:curate prune` | Keep a task's lessons at close, before the PRs; offer repeats as rules; prune what's stale |
 | `/polyrepo:refresh [repo…]` | Update only the pages whose repo's HEAD moved: internals and citations from the diff, a changed contract or edge by a new analysis; when peers are listed, settle the `[TBD]`s their hubs answer |
 | `/polyrepo:status [<id>]` | Active task, gate state, stale pages, open `[TBD]`s, prune due; with a task's id, its timeline from the records: approvals and plan versions, test and check runs, review verdicts, reopen, close, merge or drop |
 
-Each step of a task ends by naming the next one (`task.py` writes it into the task README as well), and `/polyrepo:status` always names it. In the diagram below, the yellow commands (`/polyrepo:approve`, `/polyrepo:override-review`) are yours alone: a hook reads them from your prompt, so the agent can't give them. You type `/polyrepo:init` and `/polyrepo:verify` too, because Claude doesn't start them on its own; the agent asks you to.
+Each step of a task ends by naming the next one (`task.py` writes it into the task README as well), and `/polyrepo:status` always names it. In the diagram below, the yellow commands (`/polyrepo:approve`, `/polyrepo:override-review`) are yours alone: a hook reads them from your prompt, so the agent can't give them. You type `/polyrepo:init` too, because Claude doesn't start it on its own.
 
 ```mermaid
 flowchart LR
@@ -70,7 +70,7 @@ flowchart LR
 |---|---|---|
 | New workspace | `/polyrepo:init`, then `/polyrepo:task <title>` | you |
 | Intent, spec, plan written | `/polyrepo:approve` | you |
-| Build finished | `/polyrepo:verify` | you, when the agent asks |
+| Build finished | `/polyrepo:verify` | agent (or you) |
 | Reviewer asked for changes | back to Build, then Verify runs again, inside the same `/polyrepo:verify`; or `/polyrepo:override-review <reason>` if you disagree | agent; overrule only you |
 | You correct the agent | it proposes the lesson in one line; you approve each | agent proposes, you decide |
 | Closed | `/polyrepo:curate` for the task, before the PRs | agent, inside `/polyrepo:verify` |

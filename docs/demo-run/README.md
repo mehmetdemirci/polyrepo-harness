@@ -193,15 +193,15 @@ Each feature the README, the workflow or the changelog promises, the turn where 
 | A team `RULE.md` reaches the agent and the reviewer | 40–46 for the agent; the reviewer reads `rules.md` since a fix after this run (turn 42) | `test_extensions_skill_rule_and_required_check`, `test_the_reviewer_and_the_questions_keep_their_prompt_rules` (the reviewer reads `rules.md`) |
 | `enforcePlan: false`, set only by the user | 53–56 | `test_service_analyst_writes_only_its_hub_page` (the gate off opens edits and the records), `test_redteam_config_and_records_are_protected` (only the user sets it) |
 | Teammates keep their own active task | not tried (one operator) | `test_teammates_keep_their_own_active_task` |
-| `workspace.py doctor`: the setup, and hub templates from another plugin version | not tried (added after this run) | `test_doctor_checks_the_setup_and_updates_old_templates` |
+| `workspace.py doctor`: the setup, and hub templates from another plugin version, merged into copies the team edited | not tried (added after this run) | `test_doctor_checks_the_setup_and_updates_old_templates` |
 | One knowledge repo the team clones: the hub, the files that load it and a git-ignored marker; an existing repo of its name becomes it | not tried (added after this run) | `test_the_workspace_is_found_from_its_knowledge_repo` |
 | A teammate's clone: their first `scaffold` writes their own marker, with no analysis | not tried (added after this run) | `test_the_workspace_is_found_from_its_knowledge_repo` |
 | Three setups: a monorepo's folders are units, each with its own scope, gate and pushes; a new system plans its repos | not tried (added after this run; [loyalty](../../examples/loyalty/) and [support](../../examples/support/) show setups 1 and 2) | `test_a_monorepo_scopes_gates_and_pushes_each_unit`, `test_greenfield_repo_is_planned_gated_and_kept` |
 | A repo named `hub` is a repo like the others | not tried (no repo had that name) | `test_a_repo_named_hub_is_a_repo_like_the_others` |
-| A bug linked to the task that shipped it (`--follows`), and curate drafts a lesson on what let it through | not tried (added after this run) | `test_a_closed_task_is_reopened_after_pr_review`, `test_skills_pass_the_structural_lint` |
 | `/polyrepo:status <id>`: one task's timeline | not tried (added after this run) | `test_a_closed_task_is_reopened_after_pr_review` |
 | A verdict counts from the reviewer's first run, on code no one changed while it read | not tried (added after this run) | `test_reviewer_prompt_must_name_the_task_and_not_steer` |
 | After `gates.maxRounds` failures in a row, the agent stops and asks you | not tried (added after this run) | `test_after_repeated_failures_the_agent_stops_and_asks` |
+| The agent starts `/polyrepo:verify` once the build is done, and stops for the lessons and before any push | not tried (added after this run; the run's operator typed it) | `test_subagents_have_least_privilege` (who starts which skill), `test_skills_pass_the_structural_lint` (the task skill hands over) |
 | A scheduled prompt can't carry `/polyrepo:approve` or `/polyrepo:override-review` | not tried (added after this run) | `test_only_the_user_can_approve` |
 | `init` on one repo, or in an empty folder for a new system | not tried (added after this run) | `test_stale_pages_and_init_estimate`, `test_greenfield_repo_is_planned_gated_and_kept` |
 | A team's hub cloned without the workspace: one line on how to set it up | not tried (added after this run) | `test_session_context`, `test_stale_pages_and_init_estimate` |

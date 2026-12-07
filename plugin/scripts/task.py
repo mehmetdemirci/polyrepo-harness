@@ -320,7 +320,7 @@ def cmd_status(ws: Workspace, args) -> None:
         print("no active task. Start one with /polyrepo:task <title>."
               + (f"\nin progress: {', '.join(parked)}. The user resumes one with `/polyrepo:task <id>`." if parked else "")
               + (f"\nawaiting merge: {', '.join(closed)}. If its lessons or PR texts aren't written yet, finish them "
-                 "(the user types /polyrepo:verify, which resumes at the lessons (step 7), or at the PR texts once they are recorded). If a PR review asks for changes, "
+                 "(run /polyrepo:verify, which resumes at the lessons or, once they are recorded, at the PR texts). If a PR review asks for changes, "
                  "the user passes it on (or types /polyrepo:reopen <id> <reason>) and the agent runs `task.py reopen <id> --reason \"...\"`; "
                  "once the user says it is merged, the agent runs `task.py merged <id>`." if closed else ""))
         return
@@ -551,7 +551,7 @@ def cmd_approve(ws: Workspace, args) -> None:
     early = changed_checkouts(ws, baseline, skip) if baseline else []
     write_json(ws.task_dir(task_id) / APPROVAL, approval)
     ws.set_task_state("baseline", task_id, checkout_states(ws))
-    set_next_step(ws, task_id, f"build (round {approval['round']} approved {today()}), then the user types /polyrepo:verify.")
+    set_next_step(ws, task_id, f"build (round {approval['round']} approved {today()}), then the agent runs /polyrepo:verify.")
     evidence = "; ".join(f"{r}: `{t}`" for r, t in tests.items())
     required = (" Required checks: " + "; ".join(f"{n}: `{c['command']}`" for n, c in checks.items()) + "."
                 if checks else "")

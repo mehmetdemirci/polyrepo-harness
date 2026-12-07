@@ -18,8 +18,8 @@ Run `/polyrepo:init` in each workspace folder. In loyalty, choose setup 1 and ke
 
 ```
 ~/polyrepo-demo/loyalty/
-└── polyrepo/          the monorepo, now the knowledge repo
-    ├── hub/           what init writes, with CLAUDE.md, AGENTS.md, .gitignore and your marker .polyrepo.json
+└── polyrepo/          the monorepo, now the knowledge repo, with CLAUDE.md, AGENTS.md, .gitignore and your marker .polyrepo.json
+    ├── hub/           what init writes
     ├── points-api/  points-worker/      the units
     └── docker-compose.yml  smoke.sh
 ```

@@ -1,6 +1,6 @@
 ---
 name: service-analyst
-description: Analyst for ONE repository in a polyrepo-harness workspace. Use from /polyrepo:init or /polyrepo:refresh to write that repo's service page into the hub (role, entry points, contracts it exposes and consumes, data it owns, how to build and test). It changes nothing else. Run one instance per repo in parallel.
+description: Writes ONE repo's service page into the polyrepo-harness hub (role, entry points, contracts, data, build and test) and changes nothing else. Used by /polyrepo:init and /polyrepo:refresh, one per repo, in parallel.
 tools: Read, Grep, Glob, Write
 model: sonnet
 ---

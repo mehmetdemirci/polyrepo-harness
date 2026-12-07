@@ -340,12 +340,20 @@ def write_marker(folder: Path, state: dict) -> None:
     write_json(folder / MARKER, state)
 
 
-def write_text(path: Path, text: str) -> None:
-    """Write a file whole (side effect): a temporary file beside it, then a rename, so a kill mid-write leaves the old
-    file, never half of the new one."""
+def write_text(path: Path, text: str, newline: Optional[str] = None) -> None:
+    """Write a file whole (side effect): a temporary file beside it, then a rename, so a kill mid-write or a full disk
+    leaves the old file, never half of the new one."""
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(str(tmp), str(path))
+    try:
+        with open(str(tmp), "w", encoding="utf-8", newline=newline) as f:
+            f.write(text)
+        os.replace(str(tmp), str(path))
+    except OSError:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
 
 
 def write_json(path: Path, data) -> None:
@@ -1110,6 +1118,9 @@ def redirect_targets(tokens: List[str]) -> List[str]:
 
 
 HUB_TEMPLATES = Path(__file__).resolve().parent.parent / "templates" / "hub"
+# <version>/<file>: a released version's text of each hub template a later version changed, the base of a three-way
+# merge into a copy the team edited
+TEMPLATE_HISTORY = HUB_TEMPLATES.parent / "history"
 
 
 def plugin_version() -> str:
@@ -1128,7 +1139,7 @@ def version_key(v: str) -> Tuple[int, ...]:
     return tuple(int(x or 0) for x in m.group(1, 2, 3)) + (0 if m.group(4).strip() else 1,)
 
 
-TEAM_OWNED = ("CLAUDE.md", "AGENTS.md")  # init fills these in, so the hub's text is the team's
+TEAM_OWNED = ("CLAUDE.md", "AGENTS.md")  # the team may edit these: never written over, only merged into
 
 
 def template_files(owned_only: bool = True) -> List[str]:
@@ -1156,6 +1167,44 @@ def hub_text(ws: "Workspace", rel: str) -> Optional[str]:
         return None
 
 
+def template_base(ws: "Workspace", rel: str, recorded) -> Optional[str]:
+    """The released template text a hub file was written from, found by the hash the hub recorded, or None."""
+    if not isinstance(recorded, str):
+        return None
+    for f in sorted(TEMPLATE_HISTORY.glob(f"*/{rel}")):
+        try:
+            text = f.read_text(encoding="utf-8").replace("{{NAME}}", str(ws.config.get("name", "")))
+        except (OSError, UnicodeDecodeError):
+            continue
+        if text_hash(text) == recorded:
+            return text
+    return None
+
+
+def merge_template(ws: "Workspace", rel: str, ours: str, base: str) -> Tuple[Optional[str], int]:
+    """The plugin's change to a template (base to this version's text) merged into the hub's copy, which keeps every
+    line the team wrote: (text, conflicts), by `git merge-file --diff3`. Where both changed the same lines the text
+    carries conflict markers. (None, 0) when git can't merge."""
+    import tempfile
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for name, text in (("hub", ours), ("base", base), ("plugin", template_text(ws, rel))):
+                (Path(tmp) / name).write_text(text, encoding="utf-8")
+                paths.append(str(Path(tmp) / name))
+            r = subprocess.run(["git", "merge-file", "-p", "--diff3", "-L", f"your team's {rel}", "-L",
+                                "as the hub got it", "-L", f"plugin {plugin_version()}"] + paths,
+                               capture_output=True, encoding="utf-8", errors="replace")
+    except (OSError, UnicodeError):
+        return None, 0
+    if not 0 <= r.returncode <= 127:
+        return None, 0
+    return r.stdout, r.returncode
+
+
+CONFLICT_MARK = re.compile(r"^(?:<{7} your team's |\|{7} as the hub got it|>{7} plugin )", re.M)  # an unresolved merge
+
+
 def template_record(ws: "Workspace", rels: List[str], old: Optional[dict] = None) -> dict:
     """What `templates` in polyrepo.json keeps: the plugin version, and a hash of the template text each hub file
     was written from. A hub file still equal to that hash is untouched, so an update may replace it."""
@@ -1169,9 +1218,11 @@ def template_record(ws: "Workspace", rels: List[str], old: Optional[dict] = None
 
 
 def template_state(ws: "Workspace") -> Tuple[bool, Dict[str, List[str]]]:
-    """(newer, {"update": [...], "edited": [...], "review": [...]}), for templates this plugin changed since the
-    hub got them. "update": the hub's copy is untouched, so it can be replaced. "edited": the team changed, emptied or deleted it,
-    so only a person merges it. "review": hub/CLAUDE.md or AGENTS.md, which are only reported. newer: the hub's
+    """(newer, {"update": [...], "merge": [...], "edited": [...], "review": [...]}), for templates this plugin changed
+    since the hub got them. "update": the hub's copy is untouched, so it can be replaced. "merge": the team edited
+    it and the text it was written from ships with the plugin, so the plugin's change can be merged in. "edited":
+    the team changed, emptied or deleted it, with no such text, so only a person merges it. "review": the same for
+    hub/CLAUDE.md or AGENTS.md, only reported. newer: the hub's
     templates came from a newer plugin than this one, so nothing is updated (teammates on two versions would
     otherwise swap them back and forth)."""
     rec = ws.config.get("templates")
@@ -1179,7 +1230,7 @@ def template_state(ws: "Workspace") -> Tuple[bool, Dict[str, List[str]]]:
     seen = rec.get("files") if isinstance(rec.get("files"), dict) else {}
     mine_v, theirs_v = plugin_version(), str(rec.get("version") or "")
     newer = bool(mine_v and theirs_v and version_key(theirs_v) > version_key(mine_v))
-    out = {"update": [], "edited": [], "review": []}  # type: Dict[str, List[str]]
+    out = {"update": [], "merge": [], "edited": [], "review": []}  # type: Dict[str, List[str]]
     for rel in template_files(owned_only=False):
         try:
             mine = template_text(ws, rel)
@@ -1190,12 +1241,17 @@ def template_state(ws: "Workspace") -> Tuple[bool, Dict[str, List[str]]]:
         theirs = hub_text(ws, rel)
         if theirs == mine:
             continue
-        if rel in TEAM_OWNED:
+        untouched = theirs is not None and seen.get(rel) == text_hash(theirs)
+        if rel in TEAM_OWNED and untouched and not str(ws.config.get("name") or "").strip():
+            continue  # no system name to write into it: left as it is
+        if untouched or (rel not in seen and rel not in TEAM_OWNED
+                         and not (ws.hub / rel).exists()):  # untouched, or new in this version
+            out["update"].append(rel)
+        elif theirs and theirs.strip() and "\x00" not in theirs and template_base(ws, rel, seen.get(rel)) is not None:
+            out["merge"].append(rel)
+        elif rel in TEAM_OWNED:
             if rel in seen:
                 out["review"].append(rel)
-        elif (theirs is not None and seen.get(rel) == text_hash(theirs)) or (
-                rel not in seen and not (ws.hub / rel).exists()):  # untouched, or new in this version
-            out["update"].append(rel)
         else:
             out["edited"].append(rel)
     return newer, out

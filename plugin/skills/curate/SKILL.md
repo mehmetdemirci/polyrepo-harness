@@ -21,7 +21,7 @@ The team's `curate-*` extensions (computed as this skill loaded):
 3. Approved → `learn.py add "<lesson>" --source <evidence> --target <target>`. If it reports the lesson was seen before (or you know it was: `--again Lesson-003`), it is ready to promote: show the user the exact text for the target, write it once they approve (`promote <n>` in their answer), ending with its source and the lesson's id (`· source: <task id> (Lesson-003)`), then `learn.py mark Lesson-003 promoted`. Rejected → add it and `learn.py mark <id> rejected --reason "..."` (their reason, else "rejected by the user"); `learn.py add` then refuses the same lesson, so it isn't proposed again.
 
 4. Invoke each `curate-*` extension listed at the top with the Skill tool.
-5. For a closed task, its pull requests come next: `/polyrepo:verify` steps 8-9 (in a new session, ask the user to type `/polyrepo:verify`, which resumes at step 8 once the lessons are recorded).
+5. For a closed task, its pull requests come next: `/polyrepo:verify` steps 8-9 (in a new session, invoke `/polyrepo:verify`, which resumes at step 8 once the lessons are recorded).
 
 ## Prune
 Run on `prune`, and propose it yourself when `learn.py check` reports anything (the session start shows "Curate due"): a file over budget (`AGENTS.md` 60 lines, `rules.md` 100, a service page 120), promoted rows in `learnings.md`, one lesson id on two rows (two branches each gave it), a lesson ready to promote, or a citation in `rules.md`, `system/` or a service page of a file or line the code no longer has. Also after a model upgrade.
