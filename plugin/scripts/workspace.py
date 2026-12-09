@@ -24,8 +24,9 @@
         time of /polyrepo:init, scaled by repo count from rates measured on the demo
         (INIT_RATES); the setup it proposes from what the folder holds.
 
-    workspace.py set-repo <repo> [--role ...] [--test ...] [--planned]
-        Record a repo's role and test command. --planned registers a repo a task will create
+    workspace.py set-repo <repo> [--role ...] [--test ...] [--base-branch <branch>] [--planned]
+        Record a repo's role and test command; --base-branch the branch its tasks start from (asked
+        once per repo; "" clears it, and its next task asks again). --planned registers a repo a task will create
         (greenfield; in a monorepo, a unit): it is gated and scoped like the others before its folder exists.
 
     workspace.py stale [<root>]
@@ -66,7 +67,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from polyrepo_lib import (APPROVAL, CONFIG, CONFLICT_MARK, HUB_TEMPLATES, MARKER, MARKER_VERSION, TEAM_OWNED,  # noqa: E402
-                          WorkspaceError,
+                          WorkspaceError, git_out,
                           extensions, find_workspace, hub_text, merge_template, own_repo, plugin_version,
                           read_front_matter, read_marker, same_folder, scanned, template_base, template_files,
                           template_record, template_state, template_text, valid_task_id, write_marker, write_text)
@@ -354,8 +355,9 @@ def repo_pointer(root: Path, repo: str, write: bool = False) -> None:
     print(f"wrote {target.relative_to(ws.root)} (not committed)")
 
 
-def set_repo(root: Path, repo: str, role, test, planned: bool = False) -> None:
-    """Record a repo's one-line role and test command (the command `task.py run` uses as evidence)."""
+def set_repo(root: Path, repo: str, role, test, planned: bool = False, base=None) -> None:
+    """Record a repo's one-line role, test command (the command `task.py run` uses as evidence) and base branch (the
+    one its tasks start from; "" clears it)."""
     ws = find_workspace(root)
     if not ws:
         fail("not a polyrepo workspace")
@@ -374,8 +376,24 @@ def set_repo(root: Path, repo: str, role, test, planned: bool = False) -> None:
         entry["role"] = role
     if test is not None:
         entry["test"] = test
+    if base:
+        folder = ws.root / ws.git_folder(repo)
+        if (folder / ".git").exists() and not any(git_out(folder, "rev-parse", "--verify", "-q", ref) for ref in (
+                f"refs/heads/{base}", f"refs/remotes/origin/{base}")):
+            fail(f"{repo} has no branch {base} here, nor origin/{base} as last fetched.")
+    if base is not None:  # a monorepo's units share one worktree, so one base branch: each of them gets it
+        for x in ws.config.get("repos", []):
+            if x is entry or (ws.git_folder(x["name"]) == ws.git_folder(repo) and ws.git_folder(repo) != repo):
+                if base:
+                    x["baseBranch"] = base
+                else:
+                    x.pop("baseBranch", None)
     (ws.hub / CONFIG).write_text(json.dumps(ws.config, indent=2) + "\n", encoding="utf-8")
-    print(f"{repo}: " + ", ".join(f"{k}={entry[k]!r}" for k in ("role", "test") if k in entry))
+    shared = [x["name"] for x in ws.config.get("repos", []) if x is not entry and base is not None
+              and ws.git_folder(x["name"]) == ws.git_folder(repo) and ws.git_folder(repo) != repo]
+    print(f"{repo}: " + ", ".join(f"{k}={entry[k]!r}" for k in ("role", "test", "baseBranch") if k in entry)
+          + (f"; the base branch is shared by the units of one worktree, so {', '.join(shared)} "
+             f"{'has' if len(shared) == 1 else 'have'} it too" if shared else ""))
 
 
 def add_extension(root: Path, src: Path, required: bool, command: str, scope: str) -> None:
@@ -475,10 +493,17 @@ def stale(root: Path) -> None:
     ws = find_workspace(root)
     if not ws:
         sys.exit("polyrepo: not a polyrepo workspace")
-    out = []
+    out, skipped, uncloned = [], [], 0
     for r in ws.repos:
-        if r.get("planned") or not ws.checkout(r["name"]).is_dir():
-            continue  # not created yet, or not cloned on this machine
+        if r.get("planned"):
+            continue  # not created yet
+        if not ws.checkout(r["name"]).is_dir():
+            uncloned += 1  # doctor names them
+            continue
+        if subprocess.run(["git", "-C", str(ws.root / ws.git_folder(r["name"])), "rev-parse", "--git-dir"],
+                          capture_output=True).returncode:
+            skipped.append(f"{r['name']} (git can't read it)")
+            continue
         page = ws.hub / "services" / f"{r['name']}.md"
         fm, _ = read_front_matter(page)
         head = head_of(ws, r["name"])  # empty for a repo without commits; a unit's last commit, not the hub's
@@ -486,10 +511,16 @@ def stale(root: Path) -> None:
             out.append(f"{r['name']}: no service page yet")
         elif fm.get("status") == "planned":
             out.append(f"{r['name']}: planned page; the repo exists now, analyse it")
-        elif head and not (fm.get("analyzed_commit") and head.startswith(fm["analyzed_commit"])):
+        elif head and not fm.get("analyzed_commit"):
+            out.append(f"{r['name']}: the page names no analyzed_commit, so its age is unknown")
+        elif head and not head.startswith(fm["analyzed_commit"]):
             out.append(f"{r['name']}: HEAD moved since the page was written")
     print("\n".join(out) + "\n-> /polyrepo:refresh " + " ".join(o.split(":")[0] for o in out) if out
           else "service pages: all current")
+    if uncloned:
+        skipped.append(f"{uncloned} registered but not cloned here (workspace.py doctor names them)")
+    if skipped:
+        print(f"Not checked: {', '.join(skipped)}.")
 
 
 DEFAULT_OWNER_RULES = ("*", "**", "/**", "**/*")  # every file in the repo; `/*` is the root's files only
@@ -527,7 +558,7 @@ def tbd(root: Path) -> None:
         key = ("system", "") if system else ("repo", f.stem)  # a repo named `system` keeps its owners
         for n, line in enumerate(text.splitlines(), 1):
             if "[TBD]" in line:
-                groups.setdefault(key, []).append(f"  {f.relative_to(ws.hub)}:{n}  {line.strip()[:110]}")
+                groups.setdefault(key, []).append(f"  {f.relative_to(ws.hub)}:{n}  {line.strip()}")
     if not groups:
         print("no open [TBD]s")
         return
@@ -642,12 +673,12 @@ def estimate(root: Path) -> None:
         return
     rates = INIT_RATES
     n = count
-    batches = -(-n // 6)  # analysts run six at a time
+    batches = -(-n // 6)  # the estimate assumes six analysts at a time, as measured
     mins = [batches * m for m in rates["minutes_per_batch_of_6"]]
     lo, hi = lambda x: int(math.floor(x)), lambda x: int(math.ceil(x))
     print(f"/polyrepo:init estimate: {lo(mins[0])}–{hi(mins[1])} minutes with one analyst subagent per "
           f"{'repo or unit' if repos and units else 'unit' if units else 'repo'} "
-          f"({rates['measured']}; your numbers will differ)")
+          f"({rates['measured']}, six analysts at a time; your numbers will differ)")
     ratio = (kloc * 1000 / max(n, 1)) / rates["demo_lines_per_repo"]
     if ratio > 3:
         print(f"Your repos average {ratio:,.0f}x the demo's size; analysts read entry points and manifests, "
@@ -694,6 +725,11 @@ def doctor(root: Path, update: bool, merged=None) -> None:
                             f"from {ws.hub_path}/{CONFIG} if the system no longer has it")
         elif not r.get("test"):
             notes.append(f"{name}: no test command yet; approval asks for one (workspace.py set-repo {name} --test ...)")
+        if r.get("baseBranch") and folder.exists() and not any(
+                git_out(ws.root / ws.git_folder(name), "rev-parse", "--verify", "-q", ref)
+                for ref in (f"refs/heads/{r['baseBranch']}", f"refs/remotes/origin/{r['baseBranch']}")):
+            notes.append(f"{name}: its base branch {r['baseBranch']} isn't here; fetch it, or record another "
+                         f"(workspace.py set-repo {name} --base-branch <branch>)")
     for peer in ws.config.get("peers") or []:
         if not (ws.hub / peer / CONFIG).is_file():
             problems.append(f"peer hub {peer}: no {CONFIG} there (the path is relative to {ws.hub_path}/)")
@@ -814,6 +850,7 @@ def main() -> None:
     r.add_argument("--write", action="store_true")
     sr = sub.add_parser("set-repo"); sr.add_argument("repo"); sr.add_argument("--root", default=".")
     sr.add_argument("--role"); sr.add_argument("--test"); sr.add_argument("--planned", action="store_true")
+    sr.add_argument("--base-branch", help="the branch its tasks start from (\"\" clears it)")
     ae = sub.add_parser("add-extension"); ae.add_argument("folder"); ae.add_argument("--root", default=".")
     ae.add_argument("--required", action="store_true"); ae.add_argument("--command", default="")
     ae.add_argument("--scope", choices=["repo", "workspace"], default="repo")
@@ -835,7 +872,7 @@ def main() -> None:
     elif args.cmd == "tbd":
         tbd(Path(args.root))
     elif args.cmd == "set-repo":
-        set_repo(Path(args.root), args.repo, args.role, args.test, args.planned)
+        set_repo(Path(args.root), args.repo, args.role, args.test, args.planned, args.base_branch)
     elif args.cmd == "add-extension":
         add_extension(Path(args.root), Path(args.folder), args.required, args.command, args.scope)
     elif args.cmd == "reference":

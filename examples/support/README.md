@@ -34,7 +34,7 @@ and, in a new session, start the first task:
 |---|---|
 | [`hub/tasks/feature-001-…/intent.md`](polyrepo/hub/tasks/feature-001-let-support-agents-see-a-customer-s-book/intent.md) | The problem, and the peers' contracts the view needs, each cited from their hubs. The run stopped here with six questions; the operator took each recommendation, and the answers are recorded in this file |
 | [`spec.md`](polyrepo/hub/tasks/feature-001-let-support-agents-see-a-customer-s-book/spec.md), [`plan.md`](polyrepo/hub/tasks/feature-001-let-support-agents-see-a-customer-s-book/plan.md) | Seven acceptance criteria and the plan for a new repo, `support-console`, with a proof line for each criterion. No change to the other teams' repos |
-| [`hub/services/support-console.md`](polyrepo/hub/services/support-console.md) | The new repo's page, `status: planned`, which `/polyrepo:refresh` replaces from the merged code |
+| [`hub/services/support-console.md`](polyrepo/hub/services/support-console.md) | The new repo's page, `status: planned`, which `/polyrepo:init` replaces after the first merge |
 | [`hub/polyrepo.json`](polyrepo/hub/polyrepo.json) | `support-console` registered as `planned`, and the two peers |
 | [`hub/system/`](polyrepo/hub/system/) | Still the templates: init maps the system after the first merge |
 

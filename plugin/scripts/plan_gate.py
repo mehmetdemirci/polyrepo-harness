@@ -75,8 +75,8 @@ PROTECTED_REASON = {
                "run the approved commands and record the exit code. Run them that way instead."),
     REVIEW: ("polyrepo gate: review.json is written only by a hook, from the polyrepo:reviewer subagent's own "
              "verdict. Run that subagent instead."),
-    CONFIG: ("polyrepo gate: polyrepo.json is the user's configuration. To record a repo's role or test command, "
-             "run `workspace.py set-repo <repo> --role ... --test ...`; for anything else, ask the user."),
+    CONFIG: ("polyrepo gate: polyrepo.json is the user's configuration. To record a repo's role, test command or base "
+             "branch, run `workspace.py set-repo <repo> --role ... --test ... --base-branch ...`; for anything else, ask the user."),
     MARKER: ("polyrepo gate: .polyrepo.json marks this workspace and holds its active task; task.py writes it. "
              "To switch tasks run `task.py switch <id>`; for anything else, ask the user."),
 }
@@ -305,8 +305,7 @@ KNOWLEDGE_GIT_REASON = ("polyrepo gate: in {kr}/, `git clean` and `git stash -u`
 KNOWLEDGE_REASON = ("polyrepo gate: {kr}/ is this workspace's knowledge repo: its .polyrepo.json marks this workspace "
                     "and holds its active task. Moving or removing either is the user's to do, in their own terminal.")
 KNOWLEDGE_COPY_REASON = ("polyrepo gate: a copy of {kr}/ inside the workspace takes its marker along and makes a workspace "
-                         "of its own where it lands. Copy it out of the workspace, clone it (git leaves the marker out), "
-                         "or ask the user.")
+                         "of its own where it lands. Clone it instead (git leaves the marker out), or ask the user.")
 RECORDS_REASON = ("polyrepo gate: task records (approvals, test evidence, review verdicts) live in {path}, and only "
                   "polyrepo's scripts write them. Moving or removing it is the user's to do, in their own terminal. "
                   "To stop a task, `task.py drop --reason <why>` keeps it as a record.")

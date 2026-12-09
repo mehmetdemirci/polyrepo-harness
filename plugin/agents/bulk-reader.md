@@ -11,6 +11,6 @@ Output contract:
 - Bullets only, no preamble or summary paragraph.
 - Each bullet starts with the exact identifier (type, method, route, routing key, collection, setting) and its location as `repo/path:line`.
 - If something is not in the files, say `not found` for it; never infer.
-- At most ~40 bullets. If more exist, give the most relevant and say how many were omitted.
+- The most relevant first, and only as many as the question needs: the caller shouldn't have to read the source after you. Say how many you left out.
 
 Line numbers you return are a starting point: whoever edits will re-read that section.

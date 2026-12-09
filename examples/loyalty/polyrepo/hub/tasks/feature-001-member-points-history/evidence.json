@@ -1,0 +1,30 @@
+{
+  "runs": [
+    {
+      "repo": "points-api",
+      "command": "npm test",
+      "exit_code": 0,
+      "at": "2026-12-09T19:46:41",
+      "seconds": 0.6,
+      "summary": "tests 7 \u00b7 pass 7 \u00b7 fail 0 \u00b7 cancelled 0 \u00b7 skipped 0 \u00b7 todo 0",
+      "approved_sha256": "5fa9f24d5120535e374197bab482c8fc94bf961a7910b98457acf2fc9130c86e",
+      "code_sha256": "53293e51a9ba9690a99722cff5dcca9ac06e37619b5b0c86a0d426547a2960b5",
+      "reopens": 0,
+      "round": 2
+    }
+  ],
+  "checks": [
+    {
+      "check": "verify-secrets",
+      "target": "points-api",
+      "command": "python3 {hub}/skills/verify-secrets/scan.py .",
+      "exit_code": 0,
+      "at": "2026-12-09T19:46:43",
+      "summary": "no secrets found in points-api",
+      "approved_sha256": "5fa9f24d5120535e374197bab482c8fc94bf961a7910b98457acf2fc9130c86e",
+      "code_sha256": "53293e51a9ba9690a99722cff5dcca9ac06e37619b5b0c86a0d426547a2960b5",
+      "round": 2,
+      "reopens": 0
+    }
+  ]
+}

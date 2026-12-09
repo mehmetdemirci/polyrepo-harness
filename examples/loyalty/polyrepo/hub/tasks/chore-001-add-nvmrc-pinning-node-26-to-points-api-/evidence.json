@@ -1,0 +1,78 @@
+{
+  "runs": [
+    {
+      "repo": "points-api",
+      "command": "npm test",
+      "exit_code": 1,
+      "at": "2026-12-09T19:54:52",
+      "seconds": 0.6,
+      "summary": "tests 8 \u00b7 pass 7 \u00b7 fail 1 \u00b7 cancelled 0 \u00b7 skipped 0 \u00b7 todo 0",
+      "approved_sha256": "630696e01c83180040f5e05596ad9072e6ffc592448ac7a7460bb86046e3d964",
+      "code_sha256": "f50d8cc6a3089d8d95bd8e094e4ba28eb05bb781ce834335ab7ccd72cf14e23f",
+      "reopens": 0,
+      "round": 1
+    },
+    {
+      "repo": "points-worker",
+      "command": "npm test",
+      "exit_code": 1,
+      "at": "2026-12-09T19:54:53",
+      "seconds": 0.4,
+      "summary": "tests 1 \u00b7 pass 0 \u00b7 fail 1 \u00b7 cancelled 0 \u00b7 skipped 0 \u00b7 todo 0",
+      "approved_sha256": "630696e01c83180040f5e05596ad9072e6ffc592448ac7a7460bb86046e3d964",
+      "code_sha256": "ab80f7f87363b28c39aedd80f0165aeec28a8c5f4cdf01091e46c999f9c8e807",
+      "reopens": 0,
+      "round": 1
+    },
+    {
+      "repo": "points-api",
+      "command": "npm test",
+      "exit_code": 0,
+      "at": "2026-12-09T19:55:07",
+      "seconds": 0.5,
+      "summary": "tests 8 \u00b7 pass 8 \u00b7 fail 0 \u00b7 cancelled 0 \u00b7 skipped 0 \u00b7 todo 0",
+      "approved_sha256": "630696e01c83180040f5e05596ad9072e6ffc592448ac7a7460bb86046e3d964",
+      "code_sha256": "7db92bef753ac9f3b64de0d966aa3cb308f210e2a209228a37885700166eefc2",
+      "reopens": 0,
+      "round": 1
+    },
+    {
+      "repo": "points-worker",
+      "command": "npm test",
+      "exit_code": 0,
+      "at": "2026-12-09T19:55:08",
+      "seconds": 0.5,
+      "summary": "tests 3 \u00b7 pass 3 \u00b7 fail 0 \u00b7 cancelled 0 \u00b7 skipped 0 \u00b7 todo 0",
+      "approved_sha256": "630696e01c83180040f5e05596ad9072e6ffc592448ac7a7460bb86046e3d964",
+      "code_sha256": "4086f2aa2b94f3e195bf03eebd16ce6689cdb7d28c7ead7fa63037771180fabe",
+      "reopens": 0,
+      "round": 1
+    }
+  ],
+  "checks": [
+    {
+      "check": "verify-secrets",
+      "target": "points-api",
+      "command": "python3 {hub}/skills/verify-secrets/scan.py .",
+      "exit_code": 0,
+      "at": "2026-12-09T19:55:10",
+      "summary": "no secrets found in points-api",
+      "approved_sha256": "630696e01c83180040f5e05596ad9072e6ffc592448ac7a7460bb86046e3d964",
+      "code_sha256": "7db92bef753ac9f3b64de0d966aa3cb308f210e2a209228a37885700166eefc2",
+      "round": 1,
+      "reopens": 0
+    },
+    {
+      "check": "verify-secrets",
+      "target": "points-worker",
+      "command": "python3 {hub}/skills/verify-secrets/scan.py .",
+      "exit_code": 0,
+      "at": "2026-12-09T19:55:10",
+      "summary": "no secrets found in points-worker",
+      "approved_sha256": "630696e01c83180040f5e05596ad9072e6ffc592448ac7a7460bb86046e3d964",
+      "code_sha256": "4086f2aa2b94f3e195bf03eebd16ce6689cdb7d28c7ead7fa63037771180fabe",
+      "round": 1,
+      "reopens": 0
+    }
+  ]
+}

@@ -65,6 +65,9 @@ class Workspace:
         self.hub = hub
         self.config = config
         self.marker_dir = marker_dir  # where .polyrepo.json is: the knowledge repo
+        for x in config.get("repos", []) if isinstance(config.get("repos"), list) else []:
+            if isinstance(x, dict) and "base" in x:  # 0.3.0 as first published named it `base`: read, then saved, as
+                x.setdefault("baseBranch", x.pop("base"))  # baseBranch
 
     # ---- layout ----------------------------------------------------------
     @property
@@ -287,7 +290,7 @@ class Workspace:
         write_marker(self.marker_dir, state)
 
     def task_state(self, key: str, task_id: str) -> dict:
-        """This checkout's own record for a task, kept in the marker: `baseline` or `released`."""
+        """This checkout's own record for a task, kept in the marker: `baseline`, `released` or `starts`."""
         value = (read_marker(self.marker_dir).get(key) or {})
         value = value.get(task_id) if isinstance(value, dict) else None
         return value if isinstance(value, dict) else {}

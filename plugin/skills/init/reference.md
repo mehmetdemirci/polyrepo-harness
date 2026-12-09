@@ -11,7 +11,7 @@ The workspace is the folder init runs in. The knowledge repo (`polyrepo/` unless
 | 2, greenfield | nothing, or a few new repos | `--repo <name>` | the first `/polyrepo:task` plans the repos; init runs again after the first merge to map them. |
 | 3, brownfield | existing repos side by side | `--repo <name>` | the knowledge repo goes next to them; each repo may carry a pointer CLAUDE.md (`repo-pointer`). |
 
-A large workspace: analysts run in batches of 6, and the estimate asks the user from 10 repos on. A monorepo's loose files at the knowledge repo's top (a compose file) go with the task's units: in scope when one of them is.
+A large workspace: the estimate asks the user from 10 repos on. A monorepo's loose files at the knowledge repo's top (a compose file) go with the task's units: in scope when one of them is.
 
 ## Extracting the ecosystem
 Use this during step 4 of `/polyrepo:init`.

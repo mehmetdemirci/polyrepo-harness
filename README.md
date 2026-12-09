@@ -73,7 +73,7 @@ cd ~/polyrepo-demo/ticketing && claude
 /polyrepo:init ticketing
 ```
 
-It asks first ([what, and why](examples/ticketing/README.md#try-polyrepo-harness-on-it)): setup 3 (repos side by side), the knowledge repo's name (keep `polyrepo`, the compose file's repo, which becomes it), and whether to write a root `AGENTS.md`. Then commit that repo and, in a new session (the hub carries the context), start a task:
+It asks first ([what, and why](examples/ticketing/README.md#try-polyrepo-harness-on-it)): setup 3 (repos side by side), the knowledge repo's name (keep `polyrepo`, the compose file's repo, which becomes it), whether to write a root `AGENTS.md`, and the branch each repo's tasks start from. Then commit that repo and, in a new session (the hub carries the context), start a task:
 
 ```text
 /polyrepo:task Let customers cancel a booking and release the seats

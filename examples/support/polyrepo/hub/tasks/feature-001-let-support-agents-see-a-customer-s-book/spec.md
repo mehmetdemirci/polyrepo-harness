@@ -23,6 +23,6 @@ No contract is changed. support-console only consumes existing routes, tolerant 
 | `GET /api/events/{id}` (api-gateway -> booking-api) | none | ticketing:api-gateway, ticketing:booking-api | support:support-console (new) |
 | `GET /points/{email}` | none | loyalty:points-api | support:support-console (new) |
 
-The two teams are consumers' peers: no change is needed from them, but they should know a new consumer exists (the gateway's rate limit applies only to `POST /api/bookings`; `points-api` computes the balance per request, so lookup volume is theirs to be told about). Source: `ticketing/.../api-gateway.md:42-46`, `loyalty/.../points-api.md:38`.
+The two teams are consumers' peers: no change is needed from them, but they should know a new consumer exists (the gateway's rate limit applies only to `POST /api/bookings`; `points-api` computes the balance per request, so lookup volume is theirs to be told about). Source: `ticketing/.../api-gateway.md:42-46`, `loyalty/.../points-api.md:28`.
 
 ## Open questions

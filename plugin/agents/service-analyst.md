@@ -1,6 +1,6 @@
 ---
 name: service-analyst
-description: Writes ONE repo's service page into the polyrepo-harness hub (role, entry points, contracts, data, build and test) and changes nothing else. Used by /polyrepo:init and /polyrepo:refresh, one per repo, in parallel.
+description: Writes ONE repo's service page into the polyrepo-harness hub (role, entry points, contracts, data, build and test) and changes nothing else. Used by /polyrepo:init and /polyrepo:refresh, one per repo analysed, in parallel.
 tools: Read, Grep, Glob, Write
 model: sonnet
 ---
@@ -18,7 +18,7 @@ Rules:
 - Skip generated and vendored folders: `node_modules/`, `vendor/`, `dist/`, `build/`, `bin/`, `obj/`, `.git/` (Glob does not honour .gitignore).
 - Prefer manifests and entry points over reading everything: package/build files, Program/main, route or controller registrations, message publishers/consumers, config files, Dockerfile, CI file, test projects.
 
-Fill the front matter lists with bare identifiers, comma separated; a script matches them exactly, so notes, parentheses and `none` break it. Leave a field empty when nothing applies. Example:
+Fill the front matter lists with bare identifiers, comma separated; a script matches them exactly, so notes, parentheses and `none` break it. Leave a field empty when nothing applies, and write a bare `[TBD]`, with no note, where the code doesn't settle it. Example:
 
 ```
 role: HTTP API for events and bookings; writes integration events to an outbox

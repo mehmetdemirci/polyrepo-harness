@@ -180,8 +180,8 @@ Then, inside Claude Code:
 /polyrepo:init ticketing
 ```
 
-It asks first: this is setup 3 (existing repos side by side), the knowledge repo is named `polyrepo`, and a root
-`AGENTS.md` is up to you. A repo `polyrepo/` is here already, the compose file's: with your yes it becomes the
+It asks first: this is setup 3 (existing repos side by side), the knowledge repo is named `polyrepo`, a root
+`AGENTS.md` is up to you, and each repo's tasks start from `main` (one branch for all, or one per repo). A repo `polyrepo/` is here already, the compose file's: with your yes it becomes the
 knowledge repo, and its file stays as it is:
 
 ```

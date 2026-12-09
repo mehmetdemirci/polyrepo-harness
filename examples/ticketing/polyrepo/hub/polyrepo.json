@@ -5,65 +5,74 @@
       "name": "api-gateway",
       "role": "KrakenD edge gateway: routes, rate limit, CORS in front of booking-api and notification-service",
       "path": "api-gateway",
-      "test": "sh check.sh"
+      "test": "sh check.sh",
+      "baseBranch": "main"
     },
     {
       "name": "booking-api",
       "role": "Events and bookings HTTP API; writes booking.created to a Mongo outbox",
       "path": "booking-api",
-      "test": "dotnet test"
+      "test": "dotnet test",
+      "baseBranch": "main"
     },
     {
       "name": "e2e-tests",
       "role": "Playwright end-to-end suite against the running stack (needs the stack up)",
-      "path": "e2e-tests"
+      "path": "e2e-tests",
+      "baseBranch": "main"
     },
     {
       "name": "event-publisher",
       "role": "Relays the Mongo outbox to RabbitMQ exchange ticketing.events",
       "path": "event-publisher",
-      "test": "dotnet test"
+      "test": "dotnet test",
+      "baseBranch": "main"
     },
     {
       "name": "functional-tests",
       "role": "Black-box functional tests through the gateway (needs the stack up)",
-      "path": "functional-tests"
+      "path": "functional-tests",
+      "baseBranch": "main"
     },
     {
       "name": "load-tests",
       "role": "k6 load scenarios against the gateway (needs the stack up)",
-      "path": "load-tests"
+      "path": "load-tests",
+      "baseBranch": "main"
     },
     {
       "name": "notification-service",
       "role": "Consumes booking.created, stores and serves notifications",
       "path": "notification-service",
-      "test": "dotnet test"
+      "test": "dotnet test",
+      "baseBranch": "main"
     },
     {
       "name": "web",
       "role": "React SPA and Express server: overview aggregation and proxy to the gateway",
       "path": "web",
-      "test": "npm test"
+      "test": "npm test",
+      "baseBranch": "main"
     }
   ],
   "gates": {
-    "enforcePlan": true
+    "enforcePlan": true,
+    "maxRounds": 5
   },
   "peers": [
     "../../../loyalty/polyrepo/hub"
   ],
   "templates": {
-    "version": "0.2.0",
+    "version": "0.3.0",
     "files": {
-      "workflow.md": "cd5f7e89b179914b",
+      "workflow.md": "7d7acbc17dcacecd",
       "tasks/_template/README.md": "dcd60a6e02429cac",
       "tasks/_template/intent.md": "7940faf157d6d0fb",
       "tasks/_template/plan.md": "abd4f39f6506a12e",
-      "tasks/_template/spec.md": "858659cc196b382c",
+      "tasks/_template/spec.md": "f03335a6ede9ef74",
       "tasks/_template/verify.md": "4af74ebff2a64f9d",
-      "CLAUDE.md": "86b1d33446edd319",
-      "AGENTS.md": "f21571468daa8d00"
+      "CLAUDE.md": "eb7dd0b60a787af7",
+      "AGENTS.md": "25440d589213b374"
     }
   },
   "extensions": {

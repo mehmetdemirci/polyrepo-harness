@@ -19,6 +19,11 @@ flowchart LR
   r_notification_service["notification-service"]
   d_notifications[("notifications")]
   r_web["web"]
+  d_points[("points")]
+  subgraph loyalty["loyalty"]
+    r_loyalty_points_api["points-api"]
+    r_loyalty_points_worker["points-worker"]
+  end
   r_api_gateway --> r_booking_api
   r_api_gateway --> r_notification_service
   r_booking_api -->|publishes| e_booking_created
@@ -34,54 +39,62 @@ flowchart LR
   e_booking_created -->|consumes| r_notification_service
   r_notification_service ---|owns| d_notifications
   r_web --> r_api_gateway
+  d_points -.->|reads| r_loyalty_points_api
+  e_booking_created -->|consumes| r_loyalty_points_worker
+  r_loyalty_points_worker ---|owns| d_points
 ```
 <!-- /polyrepo:graph -->
 
 ## HTTP
 | Caller | Callee | Route | Source |
 |---|---|---|---|
-| web (browser SPA) | web server | `/api/*`, `/api/me/overview`, `/api/config` | web/src/api.ts, web/server/src/app.ts:38-45 |
-| web (server) | api-gateway | proxy of all other `/api/*`; overview calls `GET /api/bookings?email=`, `GET /api/notifications?email=` | web/server/src/infrastructure/gatewayClient.ts:11-17, web/server/config (`gatewayUrl`) |
-| api-gateway | booking-api | `GET /events`, `GET /events/{id}`, `POST /bookings`, `GET /bookings` | api-gateway/config/settings/shared/endpoints.json, docker/backends.json; booking-api/src/BookingApi.Api/Endpoints.cs:9-23 |
-| api-gateway | notification-service (api) | `GET /notifications` | api-gateway/config/settings/shared/endpoints.json; notification-service/src/NotificationService.Api/Program.cs:17 |
-| functional-tests, load-tests, e2e-tests | api-gateway | `/api/events`, `/api/bookings`, `/api/notifications`, `/__health` | functional-tests/lib/gateway.js, load-tests/scenarios/*.js, e2e-tests/tests/api.spec.ts |
-| e2e-tests | web | `/health`, `/api/me/overview`, UI | e2e-tests/tests/web-server.spec.ts, ui.spec.ts |
+| web (browser SPA) | web server | `/api/*`, `/api/me/overview`, `/api/config` | web/src/api.ts:26-32, web/server/src/app.ts:38-45 |
+| web (server) | api-gateway | proxy of every other `/api/*`; overview calls `GET /api/bookings?email=`, `GET /api/notifications?email=` | web/server/src/app.ts:41, web/server/src/infrastructure/gatewayClient.ts:11-17, web/server/config/config.docker.json:3 |
+| api-gateway | booking-api | `GET /events`, `GET /events/{id}`, `POST /bookings`, `GET /bookings` | api-gateway/config/settings/shared/endpoints.json, api-gateway/config/settings/docker/backends.json:2; booking-api/src/BookingApi.Api/Endpoints.cs:9-23 |
+| api-gateway | notification-service (`api` target) | `GET /notifications` | api-gateway/config/settings/docker/backends.json:3; notification-service/src/NotificationService.Api/Program.cs:17 |
+| functional-tests, load-tests, e2e-tests | api-gateway | `/api/events`, `/api/bookings`, `/api/notifications`, `/__health` | functional-tests/lib/gateway.js:22-25, load-tests/scenarios/read.js:9, load-tests/scenarios/booking.js:59, e2e-tests/tests/api.spec.ts |
+| e2e-tests | web | `/health`, `/api/*` proxy, `/api/me/overview`, UI | e2e-tests/tests/web-server.spec.ts, e2e-tests/tests/ui.spec.ts |
 
 ## Events and queues
-| Producer | Exchange/topic | Routing key / type | Consumer (queue) | Payload defined in | Source |
+| Producer | Exchange | Routing key | Consumer (queue, DLQ) | Payload defined in | Source |
 |---|---|---|---|---|---|
-| booking-api (writes `outbox`), relayed by event-publisher | RabbitMQ topic `ticketing.events` | `booking.created`, AMQP message-id = outbox `eventId` | notification-service worker (`notifications.booking-created`, DLQ `notifications.booking-created.dlq`) | booking-api/src/BookingApi.Application/Contracts/BookingCreated.cs; notification-service/src/NotificationService.Application/Contracts/BookingCreated.cs | event-publisher/src/EventPublisher.Application/OutboxMessageMapper.cs:25-42; notification-service/src/NotificationService.Infrastructure/Options.cs:18-26 |
+| booking-api (writes `outbox`), relayed by event-publisher | RabbitMQ topic `ticketing.events` | `booking.created`; AMQP message-id = outbox `eventId` | notification-service worker (`notifications.booking-created`, `notifications.booking-created.dlq`) | booking-api/src/BookingApi.Application/Contracts/BookingCreated.cs | booking-api/src/BookingApi.Infrastructure/Repositories.cs:61; event-publisher/src/EventPublisher.Application/OutboxMessageMapper.cs:25-42; notification-service/src/NotificationService.Infrastructure/Options.cs:18-26 |
+| same | same | same | loyalty:points-worker (`loyalty.booking-created`, `loyalty.booking-created.dlq`), another team | same | loyalty hub ../loyalty/polyrepo/hub/services/points-worker.md:7,40-41 |
 
-Delivery is at-least-once; notification-service dedupes on message-id (unique `eventId`). Ordering is per concert id only.
+- Owner of `booking.created` and of the exchange `ticketing.events`: this team (booking-api writes it, event-publisher declares the exchange: event-publisher/src/EventPublisher.Infrastructure/RabbitMqPublisher.cs:64). loyalty:points-worker only asserts the exchange (loyalty hub points-worker.md:31).
+- Delivery is at-least-once (event-publisher/src/EventPublisher.Application/OutboxRelay.cs:10-14). notification-service dedupes on message-id (notification-service/src/NotificationService.Infrastructure/MongoNotificationRepository.cs:29); loyalty:points-worker dedupes on `bookingId` (loyalty hub points-worker.md:26).
+- Order holds per concert id only (event-publisher/README.md:59-61).
+- Unroutable messages are dropped: `mandatory: false` (event-publisher/src/EventPublisher.Infrastructure/RabbitMqPublisher.cs:36).
 
 ## Data ownership
 | Store / collection | Owner (writes) | Readers | Source |
 |---|---|---|---|
-| Mongo `ticketing.events` | booking-api | none other | booking-api/src/BookingApi.Infrastructure/DatabaseInitializer.cs |
+| Mongo `ticketing.events` | booking-api | none other | booking-api/src/BookingApi.Infrastructure/DatabaseInitializer.cs:12-24 |
 | Mongo `ticketing.bookings` | booking-api | none other | same |
-| Mongo `ticketing.outbox` | booking-api (insert) | event-publisher (read, delete, creates index) | booking-api/.../Repositories.cs:61-74; event-publisher/.../MongoOutboxStore.cs |
-| Mongo `notifications.notifications` | notification-service | none other | notification-service/.../MongoNotificationRepository.cs:21 |
+| Mongo `ticketing.outbox` | booking-api (insert) | event-publisher (read, delete, creates an index) | booking-api/src/BookingApi.Infrastructure/MongoOptions.cs:17; event-publisher/src/EventPublisher.Infrastructure/MongoOutboxStore.cs:32-50 |
+| Mongo `notifications.notifications` | notification-service (worker writes, api reads) | none other | notification-service/src/NotificationService.Infrastructure/MongoNotificationRepository.cs:21 |
 
 ## Duplicated contracts
 <!-- Same schema declared in more than one repo. Changes must update all copies. -->
 | Contract | Declared in |
 |---|---|
-| `booking.created` payload `{bookingId, eventId, email, quantity, bookedAt}` | booking-api `Contracts/BookingCreated.cs`, notification-service `Contracts/BookingCreated.cs` |
-| Outbox document shape `{eventId, type, partitionKey, partition, priority, payload, createdAt}` | booking-api `Infrastructure/Documents.cs:40-49`, event-publisher `MongoOutboxStore.cs:28` |
-| Partitioning: Murmur3_32(concertId) % 64, then % 2 replicas | booking-api `Application/Partitioning/Partitioner.cs` (`Outbox:PartitionCount`), event-publisher `Outbox:ReplicaCount`, functional-tests `lib/partition.js` (hard-coded) |
-| Quantity limit 1..10 | booking-api `BookingService.cs:23`, web `public.maxTicketsPerBooking` config, asserted in e2e-tests and functional-tests |
-| Rate limit 10 req/s per IP on `POST /api/bookings` | api-gateway `config/settings/shared/ratelimits.json`; assumed in e2e-tests, functional-tests, load-tests |
-| Gateway CORS values / `Allow` headers | api-gateway `service.json`, asserted in functional-tests `test/gateway.test.js` |
-| `data-testid` attributes | web `src/`, e2e-tests `tests/ui.spec.ts` |
+| `booking.created` payload `{bookingId, eventId, email, quantity, bookedAt}` | booking-api `src/BookingApi.Application/Contracts/BookingCreated.cs`; notification-service `src/NotificationService.Application/Contracts/BookingCreated.cs`; loyalty:points-worker `src/points.js:9-15` (loyalty hub points-worker.md:27) |
+| Outbox document `{eventId, type, partitionKey, partition, priority, payload, createdAt}` | booking-api `src/BookingApi.Infrastructure/Documents.cs:40-49`; event-publisher `src/EventPublisher.Infrastructure/MongoOutboxStore.cs:28` |
+| Partitioning: Murmur3_32(concert id) % 64, then % 2 replicas | booking-api `src/BookingApi.Application/Partitioning/Partitioner.cs:12`, `appsettings.json:13`; event-publisher `appsettings.docker.json:9`; functional-tests `lib/partition.js:1-5` (hard-coded) |
+| Quantity limit 1..10 | booking-api `BookingService.cs:23`; web `server/config/config.*.json:9`; asserted in e2e-tests `tests/api.spec.ts:87` and functional-tests `test/bookings.test.js` |
+| Rate limit 10 req/s per IP on `POST /api/bookings` | api-gateway `config/settings/shared/ratelimits.json:2`; assumed in e2e-tests `tests/rate-limit.spec.ts:4`, functional-tests `lib/gateway.js:6-7`, load-tests `scenarios/booking.js:2` |
+| Gateway CORS values and `Allow` headers | api-gateway `config/settings/shared/service.json:5-11`; asserted in functional-tests `test/gateway.test.js:15-44` |
+| `data-testid` attributes | web `src/`; e2e-tests `tests/ui.spec.ts:8-31` |
 
 ## Impact by change type
 | If you change… | Also check |
 |---|---|
-| A booking-api route or response | api-gateway endpoints.json (allowlist), web `src/api.ts` and overview, functional-tests, e2e-tests, load-tests |
-| A gateway route, rate limit, CORS or forwarded headers | web proxy and overview, functional-tests `gateway.test.js`, e2e-tests `rate-limit.spec.ts`, load-tests booking scenario |
-| `booking.created` payload | booking-api contract, notification-service contract and handler, event-publisher (body = payload), functional-tests notifications test |
-| `Outbox:PartitionCount` or `Outbox:ReplicaCount` | booking-api, event-publisher (drain outbox first), polyrepo/docker-compose.yml, functional-tests `lib/partition.js` |
-| Queue arguments or exchange | notification-service `RabbitMqConsumer.cs` (PRECONDITION_FAILED on existing broker), event-publisher exchange declaration |
-| Notification fields or `GET /notifications` | api-gateway, web overview, notification tests in functional-tests and e2e-tests |
-| Seed events in booking-api | e2e-tests (>=5 events, 10+ and <10 free seats), functional-tests (`evt-harbor-lights`), load-tests (events with 1000+ seats) |
-| Front-end `data-testid` or `/api/me/overview` | e2e-tests `ui.spec.ts`, `web-server.spec.ts` |
+| A booking-api route or response | api-gateway `endpoints.json` (allowlist), web `src/api.ts` and overview, functional-tests, e2e-tests, load-tests (`scenarios/booking.js:69`) |
+| A gateway route, rate limit, CORS or forwarded headers | web proxy and overview, functional-tests `test/gateway.test.js`, e2e-tests `tests/rate-limit.spec.ts`, load-tests booking scenario |
+| `booking.created` payload or routing key | booking-api contract, notification-service contract and handler, event-publisher (body = payload), functional-tests notifications test, and the loyalty team's points-worker, which dead-letters a message missing bookingId, eventId, email or bookedAt (loyalty hub points-worker.md:27) |
+| Exchange `ticketing.events` or its type | event-publisher declaration, notification-service `RabbitMqConsumer.cs:79-95` (PRECONDITION_FAILED on an existing broker), loyalty:points-worker `src/consumer.js:4,28` |
+| `Outbox:PartitionCount` or `Outbox:ReplicaCount` | booking-api, event-publisher (drain the outbox first), `polyrepo/docker-compose.yml:65-75`, functional-tests `lib/partition.js` |
+| Notification fields or `GET /notifications` | api-gateway, web overview, functional-tests and e2e-tests notification tests |
+| Seed events in booking-api | e2e-tests (>=5 events, one with 10+ and one with <10 free seats), functional-tests (`evt-harbor-lights`), load-tests (events with 1000+ seats) |
+| Front-end `data-testid` or `/api/me/overview` | e2e-tests `tests/ui.spec.ts`, `tests/web-server.spec.ts` |
+| A compose service name or port | api-gateway `config/settings/docker/backends.json`, web `server/config/config.docker.json`, e2e-tests and load-tests defaults (`polyrepo/docker-compose.yml`) |

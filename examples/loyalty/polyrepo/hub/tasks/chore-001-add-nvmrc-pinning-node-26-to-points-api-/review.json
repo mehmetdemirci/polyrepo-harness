@@ -1,0 +1,13 @@
+{
+  "task": "chore-001-add-nvmrc-pinning-node-26-to-points-api-",
+  "verdict": "approve",
+  "at": "2026-12-09T19:55:31",
+  "approved_sha256": "630696e01c83180040f5e05596ad9072e6ffc592448ac7a7460bb86046e3d964",
+  "code": {
+    "points-api": "7db92bef753ac9f3b64de0d966aa3cb308f210e2a209228a37885700166eefc2",
+    "points-worker": "4086f2aa2b94f3e195bf03eebd16ce6689cdb7d28c7ead7fa63037771180fabe"
+  },
+  "round": 1,
+  "reopens": 0,
+  "history": []
+}

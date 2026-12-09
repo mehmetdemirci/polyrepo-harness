@@ -1,6 +1,6 @@
 # Learnings
 
-The plugin's own loop, applied to this repo; the rules it produces live in `AGENTS.md`, which stays short. When a review, a test, a validator or the maintainer corrects a change, add a row (the next `Lesson-NNN`, the date, the source). A number is an id, not a position: it never changes, and a deleted row's number isn't used again, so gaps are expected and a commit or rule that names a lesson keeps naming the same one. When the same lesson comes back, raise `seen`; at 2, turn it into a rule in `AGENTS.md` and delete the row. Nothing private or employer-related goes here: this file is public.
+The plugin's own loop, applied to this repo; the rules it produces live in `AGENTS.md`, which stays short. When a review, a test, a validator or the maintainer corrects a change and no doc already states the lesson, add a row (the next `Lesson-NNN`, the date, the source). A number is an id, not a position: it never changes, and a deleted row's number isn't used again, so gaps are expected and a commit or rule that names a lesson keeps naming the same one. When the same lesson comes back, raise `seen`; at 2, turn it into a rule in `AGENTS.md` and delete the row. Nothing private or employer-related goes here: this file is public.
 
 | id | date | lesson | source | seen |
 |---|---|---|---|---|

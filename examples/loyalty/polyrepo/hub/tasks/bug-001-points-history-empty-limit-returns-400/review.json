@@ -1,0 +1,12 @@
+{
+  "task": "bug-001-points-history-empty-limit-returns-400",
+  "verdict": "approve",
+  "at": "2026-12-09T19:52:06",
+  "approved_sha256": "c3e96bb9d2d947b6c97c3dd6732e0a1a3ed9427613826cd8393019d01fe2a20a",
+  "code": {
+    "points-api": "722b51f5889c5694ba4b25463f8e4e28a8f726ba32b26641d8a189005b0c00d3"
+  },
+  "round": 1,
+  "reopens": 0,
+  "history": []
+}

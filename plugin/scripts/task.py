@@ -11,7 +11,8 @@ transitions so they can't drift:
     task.py status [<id>]                         # active task, stage, gates, criteria; with an id, its timeline
     task.py approve [--repos booking-api,web]     # run by the /polyrepo:approve hook or a human
                                                   # in a terminal; the plan gate blocks the agent
-    task.py worktree                              # .worktrees/<id>/<repo> on branch polyrepo/<id>
+    task.py worktree [--from <branch>]            # .worktrees/<id>/<repo> on branch polyrepo/<id>; --from:
+                                                  # its base, if not the checkout's (<repo>=<branch> per repo)
     task.py run <repo>                            # run the repo's approved test command, record the exit code
     task.py check <extension> [--repo <repo>]     # run a required extension's approved check, record it
     task.py check --all                           # every required check in the team's order; stops after the first that fails
@@ -36,6 +37,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from polyrepo_lib import (  # noqa: E402
@@ -333,7 +335,8 @@ def cmd_status(ws: Workspace, args) -> None:
           + (f" | reopened {plural(s['reopened'], 'time')} after PR review" if s.get("reopened") else "")
           + (f"\nrequired checks: {', '.join(s['checks'])} (task.py check --all, or check <name>)" if s.get("checks") else "")
           + (f"\nnew repos to create: {', '.join(s['new_repos'])}" if s.get("new_repos") else "")
-          + (f"\ncode: {WORKTREES}/{s['active']}/ ({', '.join(s['worktrees'])} on branch {branch(s['active'])})"
+          + (f"\ncode: {', '.join(ws.worktree(s['active'], r).relative_to(ws.root).as_posix() for r in s['worktrees'])}"
+             f" (branch {branch(s['active'])})"
              if s.get("worktrees") else ""))
 
 
@@ -341,11 +344,81 @@ def branch(task_id: str) -> str:
     return f"polyrepo/{task_id}"
 
 
-def ensure_view(ws: Workspace, task_id: str, scope: list) -> list:
+def default_branch(folder: Path) -> str:
+    """The repo's default branch: origin's HEAD as last fetched, else a local main or master; '' if none. A base
+    the team recorded (`workspace.py set-repo --base-branch`) comes first, in start_points."""
+    ref = git_out(folder, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD")  # origin/main
+    if ref:
+        return ref.split("/", 1)[-1]
+    return next((b for b in ("main", "master") if git_out(folder, "rev-parse", "--verify", "-q", f"refs/heads/{b}")), "")
+
+
+def parse_starts(values: list) -> dict:
+    """`--from <branch>` (every repo) and `--from <repo>=<branch>`: {repo or "": ref}."""
+    starts = {}
+    for v in values or []:
+        repo, _, ref = v.rpartition("=")
+        if not ref:
+            die(f"--from {v}: name a branch, as `--from main` or `--from <repo>=<branch>`.", 2)
+        starts[repo] = ref
+    return starts
+
+
+def start_points(ws: Workspace, task_id: str, scope: list, starts: dict) -> dict:
+    """Where each worktree still to make starts: the commit `--from` names, else the repo's recorded base branch. A
+    repo with neither is refused until the user names its base once (recorded, the default branch too), so a task
+    never starts from whatever its checkout happens to be on."""
+    known = {""} | set(scope) | {ws.git_folder(r) for r in scope}
+    unknown = [k for k in starts if k not in known]
+    if unknown:
+        die(f"--from {', '.join(k + '=' for k in unknown)}: not a repo in this task's scope ({', '.join(scope)}).", 2)
+    points, ask, seen = {}, [], set()
+    for r in scope:
+        folder = ws.root / ws.git_folder(r)
+        if not ws.builds_in_worktree(r, task_id) or ws.git_folder(r) in seen or (
+                ws.view_dir(task_id) / ws.git_folder(r) / ".git").is_file() or git_out(
+                folder, "rev-parse", "--verify", "-q", f"refs/heads/{branch(task_id)}"):
+            continue
+        seen.add(ws.git_folder(r))  # a monorepo's units share one worktree
+        units = [u for u in scope if ws.git_folder(u) == ws.git_folder(r)]  # a monorepo's units: one worktree
+        named = {starts[u] for u in units if u in starts}
+        if len(named) > 1:
+            die(f"--from: the units {', '.join(u for u in units if u in starts)} share one worktree of "
+                f"{ws.git_folder(r)}, so one branch: name one.", 2)
+        ref = next(iter(named), starts.get(ws.git_folder(r), starts.get("")))
+        if ref:
+            if not git_out(folder, "rev-parse", "--verify", "-q", f"{ref}^{{commit}}"):
+                die(f"--from {ref}: {ws.git_folder(r)} has no branch or commit {ref} (fetch it first, or name another).", 2)
+            points[ws.git_folder(r)] = ref
+            continue
+        recorded = next((x.get("baseBranch") for x in ws.config.get("repos", [])  # any unit of a shared worktree
+                         if ws.git_folder(x.get("name", "")) == ws.git_folder(r) and x.get("baseBranch")), "")
+        if recorded:  # the team named the branch its tasks start from: start there, whatever the checkout is on
+            ref = next((x for x in (recorded, f"origin/{recorded}")
+                        if git_out(folder, "rev-parse", "--verify", "-q", f"{x}^{{commit}}")), "")
+            if not ref:
+                die(f"{ws.git_folder(r)}'s base branch {recorded} isn't here, nor origin/{recorded} as last fetched: "
+                    "fetch it, or record another (`workspace.py set-repo <repo> --base-branch <branch>`).", 2)
+            points[ws.git_folder(r)] = ref
+            continue
+        on, default = git_out(folder, "rev-parse", "--abbrev-ref", "HEAD"), default_branch(folder)
+        ask.append(f"{r} ({'a detached HEAD' if on == 'HEAD' else 'on ' + on}; "
+                   f"{'default ' + default if default else 'default unknown'})")
+    if ask:
+        die(f"no base branch recorded for {', '.join(ask)}. Ask the user, once per repo, which branch its tasks start "
+            "from: one question for all of them, answered with one branch for every repo or one per repo. Record each "
+            "answer with `workspace.py set-repo <repo> --base-branch <branch>`, the default branch too: the repo isn't asked "
+            "again. Then run this again. For this task alone, from another branch: `task.py worktree --from <branch>` "
+            "(or `--from <repo>=<branch>` per repo).", 2)
+    return points
+
+
+def ensure_view(ws: Workspace, task_id: str, scope: list, starts: Optional[dict] = None) -> list:
     """The task's view of the workspace, made or brought up to date: each scoped repo with a commit as a git
-    worktree on branch polyrepo/<id>, from its checkout's HEAD (a monorepo's units: one worktree of the knowledge
-    repo); every other folder linked, loose files copied, the workspace's own folders left out. The checkouts stay as
-    they are, and each task's code stays apart. Returns the worktrees it made."""
+    worktree on branch polyrepo/<id>, from the repo's recorded base or the branch the user chose (a monorepo's units: one
+    worktree of the knowledge repo); every other folder linked, loose files copied, the workspace's own folders left
+    out. The checkouts stay as they are, and each task's code stays apart. Returns the worktrees it made."""
+    points = start_points(ws, task_id, scope, starts or {})
     view = ws.view_dir(task_id)
     for folder in (view.parent, view):
         if folder.is_symlink():
@@ -371,8 +444,10 @@ def ensure_view(ws: Workspace, task_id: str, scope: list) -> list:
             subprocess.run(["git", "-C", str(entry), "worktree", "prune"], capture_output=True)  # a deleted folder
             exists = subprocess.run(["git", "-C", str(entry), "rev-parse", "--verify", "-q", f"refs/heads/{branch(task_id)}"],
                                     capture_output=True).returncode == 0
-            proc = subprocess.run(["git", "-C", str(entry), "worktree", "add", "-q", str(target)]
-                                  + ([branch(task_id)] if exists else ["-b", branch(task_id)]),
+            proc = subprocess.run(["git", "-C", str(entry), "worktree", "add", "-q"]
+                                  + (["--no-track"] if not exists and name in points else []) + [str(target)]
+                                  + ([branch(task_id)] if exists else ["-b", branch(task_id)] + (
+                                      [points[name]] if name in points else [])),
                                   capture_output=True, text=True)
             if proc.returncode:
                 die(f"could not make the worktree of {own[name]}: {proc.stderr.strip()}")
@@ -382,6 +457,11 @@ def ensure_view(ws: Workspace, task_id: str, scope: list) -> list:
                 target.symlink_to(Path("..", "..", name))
         elif entry.is_file() and (not target.is_file() or target.read_bytes() != entry.read_bytes()):
             shutil.copy2(entry, target)
+    if points:  # where each worktree started (its commit too, should the ref go), whichever command made it: for
+        # the base shown, close's scope check and the branch close names for the pull requests
+        ws.set_task_state("starts", task_id, {**started_from(ws, task_id), **{
+            k: {"ref": v, "sha": git_out(ws.root / k, "rev-parse", "--verify", "-q", f"{v}^{{commit}}")}
+            for k, v in points.items()}})
     return made
 
 
@@ -408,14 +488,34 @@ def remove_view(ws: Workspace, task_id: str) -> list:
     return kept
 
 
-def behind_upstream(ws: Workspace, repos: list, base) -> list:
-    """Repos whose checkout's upstream, as last fetched (no fetch here), has commits `base(repo)` lacks."""
+def started_from(ws: Workspace, task_id: str) -> dict:
+    """Where each worktree started (the repo's recorded base, or the branch `--from` named): {git folder: {"ref": as
+    named, "sha": its commit}}."""
+    return {k: v for k, v in ws.task_state("starts", task_id).items() if isinstance(v, dict)} if task_id else {}
+
+
+def upstream_of(folder: Path, ref: str) -> str:
+    """What a base is compared with, as last fetched: the checkout's branch's upstream (no ref), a local branch's
+    upstream, or a remote-tracking branch itself; '' for a commit or tag, which has none."""
+    if not ref:
+        return "@{upstream}"
+    if git_out(folder, "rev-parse", "--verify", "-q", f"refs/heads/{ref}"):
+        return f"{ref}@{{upstream}}"
+    return ref if git_out(folder, "rev-parse", "--verify", "-q", f"refs/remotes/{ref}") else ""
+
+
+def behind_upstream(ws: Workspace, repos: list, base, task_id: str = "", points: Optional[dict] = None) -> list:
+    """Repos whose base branch's upstream, as last fetched (no fetch here), has commits `base(repo)` lacks: the
+    branch the task started from (the repo's recorded base, or the one --from named)."""
     behind, seen = [], set()
+    started = {k: v["ref"] for k, v in started_from(ws, task_id).items() if v.get("ref")}
+    started.update(points or {})
     for r in repos:
         if ws.git_folder(r) in seen:
             continue  # a monorepo's units share one checkout
         seen.add(ws.git_folder(r))
-        n = git_out(ws.root / ws.git_folder(r), "rev-list", "--count", f"{base(r)}..@{{upstream}}")
+        upstream = upstream_of(ws.root / ws.git_folder(r), started.get(ws.git_folder(r), ""))
+        n = git_out(ws.root / ws.git_folder(r), "rev-list", "--count", f"{base(r)}..{upstream}") if upstream else ""
         if n and n != "0":
             behind.append(f"{ws.git_folder(r) if ws.is_unit(r) else r} ({n} behind)")
     return behind
@@ -425,22 +525,33 @@ def cmd_worktree(ws: Workspace, args) -> None:
     task_id = require_active(ws)
     status, scope = plan_state(ws, task_id)
     if status != "approved":
-        die(f"the plan is {status}, not approved: the worktrees come with the approval.", 2)
+        die(f"the plan is {status}, not approved, and the worktrees come with the approval: "
+            f"{approval_way(task_id, status)}.", 2)
     if not any(ws.builds_in_worktree(r, task_id) for r in scope):
         print(f"{task_id} builds in place, in {', '.join(scope)}: a new repo, or one without a commit, has nothing to "
               "branch a worktree from.")
         return
+    starts = parse_starts(args.start)
+    points = start_points(ws, task_id, scope, starts)
     behind = behind_upstream(ws, [r for r in scope if ws.builds_in_worktree(r, task_id)
                                   and not (ws.worktree(task_id, r) / ".git").is_file()],
                              lambda r: branch(task_id) if git_out(ws.root / ws.git_folder(r), "rev-parse", "--verify", "-q",
-                                                                  f"refs/heads/{branch(task_id)}") else "HEAD")
-    made = ensure_view(ws, task_id, scope)
+                                                                  f"refs/heads/{branch(task_id)}")
+                             else points.get(ws.git_folder(r), "HEAD"), task_id, points)
+    made = ensure_view(ws, task_id, scope, starts)  # it records where each new worktree started
+    if starts and not points:
+        print("--from changes nothing here: " + (f"{', '.join(made)} came back from the task's branch, left from "
+                                                 "before" if made else "each worktree of this task exists already")
+              + ", and a worktree on an existing branch starts from it.")
+    points = {k: v.get("sha") or "HEAD" for k, v in started_from(ws, task_id).items()}
     here = [r for r in scope if ws.code_dir(r, task_id) != ws.checkout(r)]
     new = [r for r in scope if r not in here]
     def base(r: str) -> str:  # where the branch meets the checkout: a checkout not pulled since a merge is an old base
-        sha = subprocess.run(["git", "-C", str(ws.root / ws.git_folder(r)), "merge-base", branch(task_id), "HEAD"],
+        sha = subprocess.run(["git", "-C", str(ws.root / ws.git_folder(r)), "merge-base", branch(task_id),
+                              points.get(ws.git_folder(r), "HEAD")],
                              capture_output=True, text=True).stdout.strip()[:7]
-        return f"{r} on branch {branch(task_id)}" + (f", from {sha}" if sha else "")
+        where = ws.worktree(task_id, r).relative_to(ws.root).as_posix()  # a unit's folder: not .worktrees/<id>/<unit>
+        return f"{r} in {where} on branch {branch(task_id)}" + (f", from {sha}" if sha else "")
     print(f"{task_id} builds in {WORKTREES}/{task_id}/: "
           + ("; ".join(base(r) for r in here) or "no worktrees")
           + (f" (made now: {', '.join(made)})" if made else "") + ". The checkouts stay as they are. "
@@ -450,9 +561,19 @@ def cmd_worktree(ws: Workspace, args) -> None:
              "changes." if any(p.is_symlink() for p in ws.view_dir(task_id).iterdir()) else "")
           + (f" Created in place, with nothing to branch from: {', '.join(new)}." if new else ""))
     if behind:
-        print(f"Behind their upstream as last fetched: {', '.join(behind)}. Each worktree starts from its checkout's "
-              "HEAD (or the task's branch, if it is left from before), so it builds on an old base: tell the user before "
+        print(f"Behind their upstream as last fetched: {', '.join(behind)}. Each worktree starts from the repo's base "
+              "branch, the branch named with --from, or the task's branch left from before, so it builds on an old base: tell the user before "
               "building on it.")
+
+
+def approval_way(task_id: str, status: str) -> str:
+    """What moves a plan that isn't approved on, by its status."""
+    if status == "changed":
+        return "intent, spec or plan was edited after the approval: undo the edit, or the user types /polyrepo:approve again"
+    if status == "closed":
+        return (f"{task_id} is closed; if a PR review asks for changes, the user passes it on and the agent runs "
+                f"`task.py reopen {task_id} --reason \"...\"`")
+    return "write intent, spec and plan, then the user types /polyrepo:approve"
 
 
 def require_active(ws: Workspace) -> str:
@@ -551,14 +672,24 @@ def cmd_approve(ws: Workspace, args) -> None:
     early = changed_checkouts(ws, baseline, skip) if baseline else []
     write_json(ws.task_dir(task_id) / APPROVAL, approval)
     ws.set_task_state("baseline", task_id, checkout_states(ws))
-    set_next_step(ws, task_id, f"build (round {approval['round']} approved {today()}), then the agent runs /polyrepo:verify.")
+    stage = current_stage(ws, task_id)  # approved again unchanged: the records made for this package may still count
+    same = (previous.get("tests") == tests and previous.get("checks") == checks
+            and sorted(previous.get("repos", [])) == sorted(repos))
+    kept = "the test runs and review" if stage == "review" else "the test runs"
+    set_next_step(ws, task_id, f"build (round {approval['round']} approved {today()}), then the agent runs /polyrepo:verify."
+                  if stage == "build" else f"{stage} (round {approval['round']} approved {today()}): "
+                  + (f"{kept} recorded for this package still count; " if same else
+                     "the tests, checks or scope changed, so close names what to run again; ")
+                  + "the agent goes on with /polyrepo:verify.")
     evidence = "; ".join(f"{r}: `{t}`" for r, t in tests.items())
     required = (" Required checks: " + "; ".join(f"{n}: `{c['command']}`" for n, c in checks.items()) + "."
                 if checks else "")
     planned = [r for r in repos if ws.repo(r).get("planned")]
     new = f" New repos to create: {', '.join(planned)}." if planned else ""
-    print(f"{task_id}: intent, spec and plan approved for {', '.join(repos)}; stage -> build. "
+    print(f"{task_id}: intent, spec and plan approved for {', '.join(repos)}; stage -> {stage}. "
           f"Tests that must pass at close: {evidence}.{required}{new} "
+          + ("Go on with /polyrepo:verify: the records above still count where nothing changed. " if stage != "build"
+             else "")
           + (("Keep building in the task's worktrees." if all(ws.code_dir(r, task_id) != ws.checkout(r)
                                                              for r in approval["worktrees"])
               else "Build in the task's worktrees: run `task.py worktree` first.") if approval["worktrees"] else
@@ -668,7 +799,7 @@ def cmd_run(ws: Workspace, args) -> None:
     task_id = require_active(ws)
     status, scope = plan_state(ws, task_id)
     if status != "approved":
-        die(f"the plan is {status}, not approved; there is nothing to verify yet.", 2)
+        die(f"the plan is {status}, not approved: {approval_way(task_id, status)}.", 2)
     if args.repo not in scope:
         die(f"{args.repo} is not in the approved scope ({', '.join(scope)}).", 2)
     entry = ws.repo(args.repo)
@@ -695,7 +826,7 @@ def cmd_run(ws: Workspace, args) -> None:
     evidence["runs"].append(run)
     write_json(ws.task_dir(task_id) / EVIDENCE, evidence)
     add_verify_row(ws, task_id, f"| {args.repo} | `{cell(command)}` | exit code {code}"
-                                f"{' · ' + cell(summary) if summary else ''} |")
+                                f"{' · ' + cell(shown(summary)) if summary else ''} |")
     print(f"\n{args.repo}: exit code {code}, recorded in {EVIDENCE}")
     if after != before:
         print(CHANGED_WHILE_RUNNING.format(what="the tests ran"))
@@ -741,7 +872,17 @@ def summary_of(tail) -> str:
     last line is a duration (`node --test`) must still show that a test was skipped."""
     counts = [line.strip(" \t#ℹ✔✖-") for line in tail
               if COUNTS.search(line) and not re.search(r"\d\s*%", line)]  # not a coverage row: `TOTAL 10 2 80%`
-    return (" · ".join(counts[-6:]) if counts else (tail[-1] if tail else ""))[:200]
+    return " · ".join(counts[-6:]) if counts else (tail[-1] if tail else "")
+
+
+SHOWN = 300  # characters of a run's summary in verify.md's table; evidence.json keeps it whole
+
+
+def shown(summary: str) -> str:
+    """A run's summary for verify.md: a long one (a reporter's last line, minified JSON) is cut, and says so."""
+    if len(summary) <= SHOWN:
+        return summary
+    return f"{summary[:SHOWN]} … (+{len(summary) - SHOWN} characters; the whole summary is in {EVIDENCE})"
 
 
 def stream(command: str, cwd: Path):
@@ -813,7 +954,7 @@ def run_check(ws: Workspace, task_id: str, scope: list, name: str, check: dict, 
         evidence.setdefault("checks", []).append(record)
         write_json(ws.task_dir(task_id) / EVIDENCE, evidence)
         add_verify_row(ws, task_id, f"| {label} | {name}: `{cell(check['command'])}` | exit code {code}"
-                                    f"{' · ' + cell(summary) if summary else ''} |")
+                                    f"{' · ' + cell(shown(summary)) if summary else ''} |")
         print(f"\n{label}: {name} exit code {code}")
         if after != before:
             print(CHANGED_WHILE_RUNNING.format(what="it ran"))
@@ -826,7 +967,7 @@ def cmd_check(ws: Workspace, args) -> None:
     task_id = require_active(ws)
     status, scope = plan_state(ws, task_id)
     if status != "approved":
-        die(f"the plan is {status}, not approved; there is nothing to check yet.", 2)
+        die(f"the plan is {status}, not approved: {approval_way(task_id, status)}.", 2)
     checks = approved_checks(ws, task_id)
     if args.all == bool(args.name):
         die("name one required check, or run them all with --all.", 2)
@@ -964,8 +1105,10 @@ def unit_scope_gaps(ws: Workspace, task_id: str, scope: list) -> list:
     folder = ws.view_dir(task_id) / kr.name if kr else None
     if not others or not (folder / ".git").is_file() or not any(u in scope for u in ws.units()):
         return []
-    # where the task's branch left the main checkout's: what came in there since (a pull) isn't the task's
-    base = git_out(folder, "merge-base", "HEAD", git_out(kr, "rev-parse", "--verify", "-q", "HEAD") or "HEAD")
+    # where the task's branch left the branch it started from (the repo's recorded base, or the one --from named): what
+    # came in there since (a pull) isn't the task's
+    start = started_from(ws, task_id).get(kr.name, {}).get("sha")  # its commit: the branch named may be gone
+    base = git_out(folder, "merge-base", "HEAD", start or git_out(kr, "rev-parse", "--verify", "-q", "HEAD") or "HEAD")
     if not base:
         return []
     paths = ["/".join(ws.repo_parts(u)[1:]) for u in others]
@@ -976,7 +1119,7 @@ def unit_scope_gaps(ws: Workspace, task_id: str, scope: list) -> list:
                + git_out(folder, *quoted, "ls-files", "--others", "--exclude-standard", "--", *paths).splitlines())
     if not changed:
         return []
-    return [f"the task's worktree of {kr.name} changes units outside its scope ({', '.join(sorted(set(changed))[:5])}); "
+    return [f"the task's worktree of {kr.name} changes units outside its scope ({', '.join(sorted(set(changed)))}); "
             "undo that there, or add those units to the plan and ask the user to approve again"]
 
 
@@ -984,7 +1127,7 @@ def cmd_close(ws: Workspace, args) -> None:
     task_id = require_active(ws)
     status, scope = plan_state(ws, task_id)
     if status != "approved":
-        die(f"cannot close {task_id}: the plan is {status}, not approved.", 2)
+        die(f"cannot close {task_id}: the plan is {status}, not approved: {approval_way(task_id, status)}.", 2)
     for r in scope:
         folder_problem(ws, r, task_id)
     baseline = ws.task_state("baseline", task_id)
@@ -1023,12 +1166,22 @@ def cmd_close(ws: Workspace, args) -> None:
     ws.set_active("")
     ws.set_task_state("baseline", IDLE, checkout_states(ws))
     behind = behind_upstream(ws, scope, lambda r: branch(task_id) if ws.code_dir(r, task_id) != ws.checkout(r)
-                             else "HEAD")
+                             else "HEAD", task_id)
     n = len(task_criteria(ws, task_id))
-    print(f"{task_id}: closed. {n} acceptance {'criterion' if n == 1 else 'criteria'} met, tests passing in {', '.join(scope)}, review approved. "
+    review = json.loads((ws.task_dir(task_id) / REVIEW).read_text(encoding="utf-8"))
+    reviewed = (f"review overruled by {review['overridden_by']} ({review.get('reason')})" if review.get("overridden_by")
+                else "review approved")
+    checks = approved_checks(ws, task_id)
+    passing = f", required checks passing ({', '.join(checks)})" if checks else ""
+    print(f"{task_id}: closed. {n} acceptance {'criterion' if n == 1 else 'criteria'} met, tests passing in "
+          f"{', '.join(scope)}{passing}, {reviewed}. "
           "Learn now, while it is fresh: /polyrepo:curate for this task (corrections, gate blocks, hub facts the code "
           "contradicted), then the pull requests. If a PR review asks for changes: "
           f"`task.py reopen {task_id} --reason \"...\"`; once merged: task.py merged {task_id}. " + NEW_SESSION)
+    bases = {k: v["ref"] for k, v in started_from(ws, task_id).items() if v.get("ref")}
+    if bases:
+        print("Open each pull request against the branch its task started from: "
+              + "; ".join(f"{k}: {v}" for k, v in bases.items()) + ".")
     if behind:
         print(f"Behind their upstream as last fetched: {', '.join(behind)}. The pull requests go onto a base that has "
               "moved since the task started: tell the user, who may want them updated first.")
@@ -1088,7 +1241,8 @@ def cmd_reopen(ws: Workspace, args) -> None:
     set_next_step(ws, args.id, f"fix what the PR review asked ({args.reason}), then /polyrepo:verify.")
     note = f" {parked} is parked; the user resumes it later with `/polyrepo:task {parked}`." if parked else ""
     print(f"{args.id}: reopened ({args.reason}); stage -> build, same approved scope. "
-          "Fix it, then /polyrepo:verify again: the earlier test runs and review count only for unchanged code." + note)
+          "Fix it, then /polyrepo:verify again: a reopen voids the earlier test runs, checks and review, so every scoped "
+          "repo's tests, the required checks and the reviewer run again, changed or not." + note)
     print(f"Learn: each PR review comment that found a real problem is a lesson candidate; propose it to the user "
           f"in one line; if they agree: learn.py add \"<lesson>\" --source {args.id}/pr-review.")
 
@@ -1102,7 +1256,7 @@ def cmd_merged(ws: Workspace, args) -> None:
     set_readme(ws, args.id, merged_at=now())
     set_next_step(ws, args.id, f"none: merged {today()}.")
     unpin_release(ws, args.id)
-    for key in ("baseline", "released"):
+    for key in ("baseline", "released", "starts"):
         ws.set_task_state(key, args.id, None)
     print(f"{args.id}: merged. If a contract changed or a planned repo now exists, run /polyrepo:refresh <repos> "
           "so the map stays true." + view_note(ws, args.id) + " " + NEW_SESSION)
@@ -1131,7 +1285,7 @@ def cmd_override_review(ws: Workspace, args) -> None:
     task_id = require_active(ws)
     status, scope = plan_state(ws, task_id)
     if status != "approved":
-        die(f"the plan is {status}, not approved.", 2)
+        die(f"the plan is {status}, not approved: {approval_way(task_id, status)}.", 2)
     try:
         previous = json.loads((ws.task_dir(task_id) / REVIEW).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -1166,7 +1320,7 @@ def cmd_drop(ws: Workspace, args) -> None:
     set_readme(ws, task_id, dropped=f"{now()}: {args.reason}")
     set_next_step(ws, task_id, f"none: dropped {today()} ({args.reason}).")
     unpin_release(ws, task_id)
-    for key in ("baseline", "released"):
+    for key in ("baseline", "released", "starts"):
         ws.set_task_state(key, task_id, None)
     if ws.active_task_id() == task_id:
         ws.set_active("")
@@ -1224,7 +1378,9 @@ def main() -> None:
     d = sub.add_parser("drop"); d.add_argument("--reason", required=True); d.add_argument("--id")
     sw = sub.add_parser("switch"); sw.add_argument("id")
     sub.add_parser("list")
-    sub.add_parser("worktree")
+    wt = sub.add_parser("worktree")
+    wt.add_argument("--from", dest="start", action="append", default=[],
+                    help="the branch a new worktree starts from, if not its checkout's: <branch> or <repo>=<branch>")
     args = p.parse_args()
     ws = load(args)
     {"new": cmd_new, "status": cmd_status, "approve": cmd_approve,

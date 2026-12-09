@@ -1,6 +1,6 @@
 # Examples
 
-Three teams, one for each setup `init` offers ([the setups](../docs/concepts.md#the-workspace)). Each folder is a workspace as it would be on your machine, with its knowledge repo in `polyrepo/`, as `/polyrepo:init` wrote it, plus the team's extensions. The ticketing and loyalty hubs describe the code beside them, so they are shown as init left them, before any task: `learnings.md` is empty, and `rules.md` holds only the extensions' rules. Support has no code yet, so its hub holds its first task's plan. What a hub holds after real work is in the [recorded demo run](../docs/demo-run/), which started from this ticketing code when it had six repos.
+Three teams, one for each setup `init` offers ([the setups](../docs/concepts.md#the-workspace)). Each folder is a workspace as it would be on your machine, with its knowledge repo in `polyrepo/`, as `/polyrepo:init` wrote it, plus the team's extensions. The ticketing hub is shown as init left it, before any task: `learnings.md` is empty, and `rules.md` holds only the extensions' rules. The loyalty hub is shown after [three tasks](loyalty/README.md#three-tasks-on-it): a feature approved twice, a bug that follows it and a chore, with the rules and lessons they left. Support has no code yet, so its hub holds its first task's plan. What a hub holds after real work is in the [recorded demo run](../docs/demo-run/), which started from this ticketing code when it had six repos.
 
 | Folder | Setup | What it shows |
 |---|---|---|

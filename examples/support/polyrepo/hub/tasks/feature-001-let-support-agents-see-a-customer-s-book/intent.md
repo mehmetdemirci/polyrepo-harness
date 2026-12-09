@@ -10,7 +10,7 @@ A support agent enters a customer's email and sees, on one screen, that customer
 - Users: support agents.
 - This workspace (support) has no repos yet; the view needs a new repo (greenfield).
 - Peer (ticketing team): `booking-api` `GET /bookings?email=` (hub `ticketing/polyrepo/hub/services/booking-api.md:39`), reachable publicly as `GET /api/bookings?email=` via `api-gateway` (`api-gateway.md:45`). Returns bookings only: `bookingId, eventId, email, quantity, bookedAt`.
-- Peer (loyalty team): `points-api` `GET /points/{email}` -> `{email, points}` (`points-api.md:38`). Unknown email returns 200 with 0; no auth in that repo, gateway unknown (`points-api.md:34`).
+- Peer (loyalty team): `points-api` `GET /points/{email}` -> `{email, points}` (`points-api.md:42`). Unknown email returns 200 with 0; no auth in that repo, gateway unknown (`points-api.md:36`).
 - Both are keyed by email, lowercased/trimmed.
 
 ## Constraints and non-goals

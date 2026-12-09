@@ -42,7 +42,7 @@ conclusions, and tell it to refute: assume the docs are wrong until the code sho
      the topic) and which become a link.
 - **Rules for it:** don't edit repo files; experiments only in the scratchpad; build demo workspaces with
   `examples/<demo>/make-demo.sh <dir>` and `plugin/scripts/workspace.py scaffold`; feed the gate hook payloads on
-  stdin (exit 2 blocks). Don't run the whole unit suite (single tests only). Under 900 words.
+  stdin (exit 2 blocks). Don't run the whole unit suite (single tests only). Report only the findings and their evidence; don't restate the docs you read.
 - **Also ask for:** what it checked that held, so a later run knows what was covered.
 
 ## 3. Traces (public repo)
@@ -75,7 +75,7 @@ and AGENTS.md, and propose one line each (the maintainer decides; remove nothing
 - Prune duplicates to one place plus links; keep the sentences tests assert (grep tests/ for the phrase first).
 - Regenerate example knowledge repos with the scripts, don't hand-edit them.
 - Rerun `linkcheck.py`, the touched tests, then the full suite and both `claude plugin validate --strict` runs.
-- Add a LEARNINGS.md row when a finding corrects a change, as AGENTS.md says.
+- Add a LEARNINGS.md row when a finding corrects a change and no doc already states the lesson, as AGENTS.md says.
 
 ## Output
 

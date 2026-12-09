@@ -45,7 +45,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from polyrepo_lib import WorkspaceError, find_workspace, peer_label, read_front_matter, split_list  # noqa: E402
 
 FIELDS = ["publishes", "consumes", "http", "calls", "owns_data", "reads_data"]
-EMPTY = {"", "none", "n/a", "-", "[tbd]"}
+EMPTY = {"", "none", "n/a", "-", "[tbd]", "tbd"}
+TBD = re.compile(r"\[?tbd\]?", re.I)  # unknown: `[TBD]` alone or in a list, where split_list leaves `[TBD` or `TBD]`
 STORE_PREFIX = re.compile(r"^(mongo(db)?|sql|postgres(ql)?|mysql|redis|s3)[:\s]+", re.I)
 
 
@@ -57,7 +58,7 @@ def values(field: str, raw: str) -> List[str]:
         if field != "http":
             v = STORE_PREFIX.sub("", v).strip()
             v = v.split()[0] if v.split() else ""
-        if v.lower() not in EMPTY:
+        if v.lower() not in EMPTY and not TBD.fullmatch(v):
             out.append(v)
     return out
 
@@ -123,6 +124,7 @@ def load_hub(hub_name: str, hub: Path, local: bool, where: str = "", ours: str =
             line_no = next((i + 1 for i, l in enumerate(lines) if l.startswith(field + ":")), 0)
             entry[field] = (values(field, fm.get(field, "")), line_no)
         entry["raw"] = ([f"{k}: {fm.get(k, '')}" for k in FIELDS], 0)
+        entry["tbd"] = ([k for k in FIELDS if any(TBD.fullmatch(v) for v in split_list(fm.get(k, "")))], 0)  # unknown
         entry["role"] = ([fm.get("role", "")], 0)
         entry["page"] = ([f"{where or hub_name}/services/{f.name}"], 0)
         entry["planned"] = fm.get("status", "") == "planned"
@@ -268,6 +270,11 @@ def main() -> None:
     if a.cmd == "lint":
         problems = lint(ws, data)
         print("\n".join(problems) if problems else f"{pages}, front matter clean")
+        unknown = [f"{entry['page'][0][0]}  {field}: [TBD]" for repo, entry in data.items() if ":" not in repo
+                   for field in entry["tbd"][0]]
+        if unknown:  # a gap, not a mistake: no query sees it, so it is named, but lint passes
+            print("Unknown to every query until settled from the code or by the repo's owners (not a lint error):\n"
+                  + "\n".join(unknown))
         sys.exit(1 if problems else 0)
     if a.cmd == "graph":
         text = graph(data, "" if a.write else a.arg)
@@ -277,6 +284,12 @@ def main() -> None:
         if render_note(text):
             print(render_note(text))
         return
+    asks = {"who-consumes": ["consumes"], "who-publishes": ["publishes"], "who-calls": ["calls"],
+            "owner": ["owns_data", "reads_data"], "route": ["http"], "impact": FIELDS}.get(a.cmd, [])
+    if asks and not a.arg.strip():
+        sys.exit(f"polyrepo: {a.cmd} needs what to look for: query.py {a.cmd} <name>")
+    unknown = [f"{repo:<28} {field}: [TBD]{' ' * 27} {ref(data, repo, entry[field][1])}"
+               for repo, entry in data.items() for field in entry["tbd"][0] if field in asks]
     if a.cmd == "repos":
         rows = [f"{r:<28} {ref(data, r, 0)}" for r in data]
     elif a.cmd == "who-consumes":
@@ -296,9 +309,13 @@ def main() -> None:
         rows = sorted(set(rows))
     if rows:
         print("\n".join(rows))
-    else:
+    elif not unknown:
         print(f"no match for '{a.arg}' in {pages}. "
               f"The metadata may be stale: check {ws.hub_path}/system/ecosystem.md or run /polyrepo:refresh.")
+    if unknown:
+        print(("" if rows else f"no match for '{a.arg}' among the known values in {pages}. ")
+              + "Unknown, so they may match too ([TBD] on their page; its sections or the code may say):\n"
+              + "\n".join(unknown))
 
 
 if __name__ == "__main__":

@@ -190,12 +190,16 @@ Each feature the README, the workflow or the changelog promises, the turn where 
 | A required check blocks close until it passes | not needed: every required check passed | `test_extensions_skill_rule_and_required_check`, `test_required_check_cannot_be_dropped_or_replaced_by_the_agent` |
 | A workspace check runs once in the task's view | 29, 41 | `test_a_workspace_check_runs_in_the_view` |
 | `check --all` runs the required checks in the team's order and stops at the first failure | not tried directly | `test_all_required_checks_run_in_the_teams_order_and_stop_at_the_first_failure` |
+| Each repo's base branch is asked once (init, or its first task) and recorded (`set-repo --base-branch`); tasks start from it unasked, `--from` names another for one task, and close names it for the PRs | not tried (added after this run) | `test_a_task_builds_in_its_worktree_and_the_checkout_stays`, `test_a_monorepo_scopes_gates_and_pushes_each_unit` |
+| A `[TBD]` front-matter value is unknown to queries, listed by lint without failing, and never drawn | not tried (added after this run) | `test_query_answers_from_front_matter` |
+| `learn.py add --new` keeps a lesson that only looks like another apart | not tried (added after this run) | `test_a_lesson_seen_twice_is_ready_to_promote_then_pruned` |
+| Approved again past the build, the task goes on with verify, and close says what to run again | not tried (added after this run) | `test_the_stage_follows_the_records_and_lessons_come_at_close` |
 | A team `RULE.md` reaches the agent and the reviewer | 40–46 for the agent; the reviewer reads `rules.md` since a fix after this run (turn 42) | `test_extensions_skill_rule_and_required_check`, `test_the_reviewer_and_the_questions_keep_their_prompt_rules` (the reviewer reads `rules.md`) |
 | `enforcePlan: false`, set only by the user | 53–56 | `test_service_analyst_writes_only_its_hub_page` (the gate off opens edits and the records), `test_redteam_config_and_records_are_protected` (only the user sets it) |
 | Teammates keep their own active task | not tried (one operator) | `test_teammates_keep_their_own_active_task` |
 | `workspace.py doctor`: the setup, and hub templates from another plugin version, merged into copies the team edited | not tried (added after this run) | `test_doctor_checks_the_setup_and_updates_old_templates` |
 | One knowledge repo the team clones: the hub, the files that load it and a git-ignored marker; an existing repo of its name becomes it | not tried (added after this run) | `test_the_workspace_is_found_from_its_knowledge_repo` |
-| A teammate's clone: their first `scaffold` writes their own marker, with no analysis | not tried (added after this run) | `test_the_workspace_is_found_from_its_knowledge_repo` |
+| A teammate's clone: the session start writes their own marker, with no analysis | not tried (added after this run) | `test_the_workspace_is_found_from_its_knowledge_repo` |
 | Three setups: a monorepo's folders are units, each with its own scope, gate and pushes; a new system plans its repos | not tried (added after this run; [loyalty](../../examples/loyalty/) and [support](../../examples/support/) show setups 1 and 2) | `test_a_monorepo_scopes_gates_and_pushes_each_unit`, `test_greenfield_repo_is_planned_gated_and_kept` |
 | A repo named `hub` is a repo like the others | not tried (no repo had that name) | `test_a_repo_named_hub_is_a_repo_like_the_others` |
 | `/polyrepo:status <id>`: one task's timeline | not tried (added after this run) | `test_a_closed_task_is_reopened_after_pr_review` |
@@ -204,7 +208,7 @@ Each feature the README, the workflow or the changelog promises, the turn where 
 | The agent starts `/polyrepo:verify` once the build is done, and stops for the lessons and before any push | not tried (added after this run; the run's operator typed it) | `test_subagents_have_least_privilege` (who starts which skill), `test_skills_pass_the_structural_lint` (the task skill hands over) |
 | A scheduled prompt can't carry `/polyrepo:approve` or `/polyrepo:override-review` | not tried (added after this run) | `test_only_the_user_can_approve` |
 | `init` on one repo, or in an empty folder for a new system | not tried (added after this run) | `test_stale_pages_and_init_estimate`, `test_greenfield_repo_is_planned_gated_and_kept` |
-| A team's hub cloned without the workspace: one line on how to set it up | not tried (added after this run) | `test_session_context`, `test_stale_pages_and_init_estimate` |
+| A team's hub cloned without the workspace: the session start sets it up | not tried (added after this run) | `test_session_context`, `test_stale_pages_and_init_estimate` |
 | A lesson's id is never given out again | not tried (added after this run) | `test_a_lesson_seen_twice_is_ready_to_promote_then_pruned` |
 | A bug after a merge is linked to the task that shipped it, and curate asks what let it through | not tried (added after this run) | `test_a_closed_task_is_reopened_after_pr_review`, `test_skills_pass_the_structural_lint` |
 | Open `[TBD]`s listed with their repo's owners; questions drafted for the user to send | not tried (added after this run) | `test_stale_pages_and_init_estimate`, `test_skills_pass_the_structural_lint` |

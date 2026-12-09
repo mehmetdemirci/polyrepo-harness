@@ -8,7 +8,7 @@
 <!-- Given / When / Then, one scenario per bullet, naming the AC it serves. -->
 
 ## Contracts
-<!-- Every route, event, queue or shared collection the change touches, with all producers and consumers from system/ecosystem.md. Delete the table if none. Under it, the output of `query.py graph <contract>` for each, so the approver sees what the change reaches. -->
+<!-- Every route, event, queue or shared collection the change touches, with all producers and consumers from system/ecosystem.md. Delete the table if none. Under it, for each event or collection the output of `query.py graph <contract>`, and for each route `query.py route <route>` (the graph draws no routes), so the approver sees what the change reaches. -->
 | Contract | Change | Producers | Consumers |
 |---|---|---|---|
 

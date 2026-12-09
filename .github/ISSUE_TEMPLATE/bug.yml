@@ -26,7 +26,7 @@ body:
     attributes:
       label: Versions
       description: polyrepo (shown by /plugin), Claude Code (`claude --version`), Python (`python3 --version`), OS
-      placeholder: polyrepo 0.1.0, Claude Code 2.1.x, Python 3.13, macOS 26
+      placeholder: polyrepo 0.3.0, Claude Code 2.1.x, Python 3.13, macOS 26
     validations:
       required: true
   - type: textarea

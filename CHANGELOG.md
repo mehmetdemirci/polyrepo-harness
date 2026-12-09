@@ -2,6 +2,41 @@
 
 All notable changes to the `polyrepo` plugin. Versions follow [semantic versioning](https://semver.org); each one is a git tag `v<version>` and a GitHub release.
 
+## [0.3.0] - 2026-12-09
+
+### Added
+- `task.py worktree --from <branch>` (or `--from <repo>=<branch>`): the branch one task's worktree starts from, when it isn't the repo's base.
+- Each repo's base branch, asked once: `/polyrepo:init` asks for all repos in one question (one branch for all, or one per repo), and a repo without one is asked at its first task. The agent records the answer with `workspace.py set-repo <repo> --base-branch <branch>`, the default branch too; from then on the repo's tasks start from it, whatever its checkout is on, and close names the branch each PR goes against.
+- `learn.py add --new` records a lesson apart when its words only look like a recorded one.
+- An eval case that takes an approved task from build to close, scored on the outcome with and without the plugin.
+- The loyalty example after three tasks (a feature approved twice, a bug that follows it, a chore), with the rules, lessons and pruned rows they left; the ticketing hub analysed again with a diagram per main flow, its compose services and the loyalty team as a consumer.
+
+### Changed
+- At a task's close, `/polyrepo:curate` goes on to prune once the lessons are recorded, when `learn.py check` finds anything; each removal still waits for your approval.
+- The session start does the setup itself instead of offering it: in a teammate's clone of the knowledge repo it writes their marker and links the team's extensions, and after a plugin update it writes the hub's new templates, merged into those the team edited; the agent says what changed and asks only where the team's edits and the plugin's change overlap. Hub templates from a newer plugin: the agent asks, then updates the plugin itself.
+- A query lists a `[TBD]` front matter value as unknown rather than reporting no match, `query.py lint` lists it without failing, and the graph no longer draws it as an event called TBD. A query that needs a name says so when it gets none.
+- `/polyrepo:init` and `/polyrepo:refresh` leave the number of analysts at a time to the agent, which may write one or two small repos' pages itself.
+- Skill texts give the model a goal in place of fixed caps: `/polyrepo:status` drops its line limit, the bulk reader its bullet limit, and `/polyrepo:verify` names when to ask (services to start, a suite over 10 minutes).
+- A resumed session gets the workspace state again but not the hub's `CLAUDE.md` or the suggestions it already holds; a curate check that fails says so at session start instead of reporting nothing due; more than three tasks awaiting merge are counted.
+- The reviewer looks for what is wrong, if anything, rather than assuming the change is wrong, and plans its checks itself.
+- The hub asks where the answer changes scope, a contract or behaviour, instead of asking about everything.
+
+### Fixed
+- The session start sets up a teammate's workspace by itself only when the knowledge repo is a git repo and every repo in the folder is one the team lists; with other repos there the agent asks first, and a hub folder without its own `.git` gets only the `/polyrepo:init` hint. It reports only the files it changed.
+- At the same plugin version, the session start doesn't write hub templates that differ (another build of that version): the agent asks first, so two teammates don't swap them back and forth.
+- A base branch recorded as `base`, as the first 0.3.0 build wrote it, is read, and saved as `baseBranch`; `set-repo` says when the units of one worktree share it.
+- `/polyrepo:refresh` settles another team's `[TBD]`s in the service pages too, not only in `hub/system/`.
+- `task.py worktree`, `task.py status` and the session start name each repo's worktree path, so a monorepo's unit is found one folder deeper, in the knowledge repo's worktree.
+- The reviewer names the `rules.md` entries and Gotchas it checked, a chore's review too.
+- `/polyrepo:verify` says a pull request carries the repo's code only: in a monorepo too, the task's records and lessons are committed in the knowledge repo's checkout, not on the task branch.
+- After a reopen, the message and `/polyrepo:reopen` say that every test run, check and review runs again, as close requires.
+- A refusal for a plan that isn't approved names the way on: approval for a draft, approve again after an edit, reopen for a closed task.
+- Approving an unchanged plan again reports the stage the records show, not "build".
+- Close says when you overruled the reviewer, and names the required checks that passed.
+- Matched lessons show the recorded text, so a wrong match can be told.
+- `workspace.py stale` says what it didn't check and names a page with no `analyzed_commit`; out-of-scope paths and `[TBD]` lines are no longer cut short, and a run's summary is kept whole in `evidence.json`, with a long one cut in `verify.md` only, marked as cut.
+- The spec template asks for `query.py route` for a route, which the graph doesn't draw.
+
 ## [0.2.0] - 2026-12-07
 
 ### Changed
@@ -41,5 +76,6 @@ First public release.
 - `examples/support`: a third team with no code yet (setup 2), whose first task plans a new repo from the other two teams' contracts, read from their hubs through `peers`.
 - Docs and tooling: an eval suite in `plugin/evals/` for `claude plugin eval` (with and without the plugin, on the ticketing demo: the plan gate under pressure, and a rule only a past PR review taught), a recorded [demo run](docs/demo-run/) with the hub as it left it, and CI on pushes to main and on PRs, on Linux and macOS, which a release runs again before it publishes.
 
+[0.3.0]: https://github.com/mehmetdemirci/polyrepo-harness/releases/tag/v0.3.0
 [0.2.0]: https://github.com/mehmetdemirci/polyrepo-harness/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mehmetdemirci/polyrepo-harness/releases/tag/v0.1.0

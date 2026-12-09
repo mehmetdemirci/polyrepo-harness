@@ -10,21 +10,50 @@ flowchart LR
   d_points[("points")]
   r_points_worker["points-worker"]
   e_booking_created{{"booking.created"}}
+  d_events[("events")]
+  d_bookings[("bookings")]
+  d_outbox[("outbox")]
+  d_notifications[("notifications")]
+  subgraph ticketing["ticketing"]
+    r_ticketing_api_gateway["api-gateway"]
+    r_ticketing_booking_api["booking-api"]
+    r_ticketing_e2e_tests["e2e-tests"]
+    r_ticketing_event_publisher["event-publisher"]
+    r_ticketing_functional_tests["functional-tests"]
+    r_ticketing_load_tests["load-tests"]
+    r_ticketing_notification_service["notification-service"]
+    r_ticketing_web["web"]
+  end
   d_points -.->|reads| r_points_api
   e_booking_created -->|consumes| r_points_worker
   r_points_worker ---|owns| d_points
+  r_ticketing_api_gateway --> r_ticketing_booking_api
+  r_ticketing_api_gateway --> r_ticketing_notification_service
+  r_ticketing_booking_api -->|publishes| e_booking_created
+  r_ticketing_booking_api ---|owns| d_events
+  r_ticketing_booking_api ---|owns| d_bookings
+  r_ticketing_booking_api ---|owns| d_outbox
+  r_ticketing_e2e_tests --> r_ticketing_api_gateway
+  r_ticketing_e2e_tests --> r_ticketing_web
+  r_ticketing_event_publisher -->|publishes| e_booking_created
+  d_outbox -.->|reads| r_ticketing_event_publisher
+  r_ticketing_functional_tests --> r_ticketing_api_gateway
+  r_ticketing_load_tests --> r_ticketing_api_gateway
+  e_booking_created -->|consumes| r_ticketing_notification_service
+  r_ticketing_notification_service ---|owns| d_notifications
+  r_ticketing_web --> r_ticketing_api_gateway
 ```
 <!-- /polyrepo:graph -->
 
 ## HTTP
 | Caller | Callee | Route | Source |
 |---|---|---|---|
-| external clients (no caller in this workspace) | points-api | `GET /points/{email}`, `GET /healthz` | points-api/src/http.js |
+| external clients (no caller in this workspace) | points-api | `GET /points/{email}`, `GET /points/{email}/history?limit=` (default 100, max 500), `GET /healthz` | points-api/src/http.js:8,17-36 |
 
 ## Events and queues
 | Producer | Exchange/topic | Routing key / type | Consumer (queue) | Payload defined in | Source |
 |---|---|---|---|---|---|
-| ticketing (other team, repo not in workspace) | `ticketing.events` (topic, durable) | `booking.created` | points-worker (`loyalty.booking-created`, prefetch 10; DLQ `loyalty.booking-created.dlq` via `loyalty.dlx`, unconsumed) | [TBD] publisher repo; worker expects bookingId, eventId, email, quantity, bookedAt | points-worker/src/consumer.js, points-worker/src/points.js |
+| ticketing:booking-api (writes its `outbox`), relayed by ticketing:event-publisher | `ticketing.events` (topic, durable) | `booking.created` | points-worker (`loyalty.booking-created`, prefetch 10; DLQ `loyalty.booking-created.dlq` via `loyalty.dlx`, unconsumed) | ticketing:booking-api `src/BookingApi.Application/Contracts/BookingCreated.cs` (bookingId, eventId, email, quantity, bookedAt), matching what the worker expects | points-worker/src/consumer.js, points-worker/src/points.js; ticketing hub: services/booking-api.md:41, services/event-publisher.md:39 |
 
 ## Data ownership
 | Store / collection | Owner (writes) | Readers | Source |
@@ -43,6 +72,7 @@ flowchart LR
 | Email normalisation | both repos above, plus existing stored documents (not migrated) |
 | `points` document fields or collection name | points-worker (writer, tests), points-api (`$group` query, tests) |
 | `POINTS_PER_SEAT` | points-worker tests; existing documents are not recomputed |
-| `booking.created` payload | ticketing publisher (other team), points-worker validation in `src/points.js` and its tests |
+| `booking.created` payload | ticketing:booking-api (contract) and ticketing:event-publisher (relay), points-worker validation in `src/points.js` and its tests |
 | `GET /points/{email}` response | points-api tests and any external client |
+| `GET /points/{email}/history` response or `?limit=` | points-api `test/api.test.js`, `test/store.test.js`, and any external client; reads the `points` fields `email`, `points`, `eventId`, `awardedAt`, `_id` (points-worker is the writer) |
 | Queue/DLX names | points-worker consumer; anything draining `loyalty.booking-created.dlq` |

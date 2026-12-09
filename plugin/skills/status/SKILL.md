@@ -23,7 +23,7 @@ The state below was computed by the plugin's scripts as this skill loaded; don't
 !`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/learn.py" check`
 
 ## Report
-Summarize the above in at most eight lines, in this order: the active task, its stage and plan status (from `task.py status` above) and "Next step" (from `hub/tasks/<id>/README.md`); other tasks in flight; pages to refresh; what is due for curation. Then count the `[TBD]`s per hub file (Grep, or `grep -c`) and name the three that matter most. End with the one command the user should run next.
+Summarize the above briefly, in this order: the active task, its stage and plan status (from `task.py status` above) and "Next step" (from `hub/tasks/<id>/README.md`); other tasks in flight; pages to refresh; what is due for curation. Then count the `[TBD]`s per hub file (Grep, or `grep -c`) and name the three that matter most. End with the one command the user should run next.
 
 ## With a task id
 If the user gave a task id (`$ARGUMENTS`), run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/task.py" status <id>` once and report that task's timeline instead, in order and with its times: approvals and plan versions, test and check runs, reviews, reopens, close, merge. Say what failed most often, and the next step.

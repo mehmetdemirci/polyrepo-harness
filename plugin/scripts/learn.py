@@ -7,7 +7,7 @@ can't drift:
     learn.py add "<lesson>" --source <task id>/<stage>[, repo/path] --target <rules.md#Section|services/<repo>.md#Gotchas>
         (with no task id in --source, the active task's, or the one awaiting merge, is put in front of it)
         new row in learnings.md, or, if the same lesson is already open, its `seen` count goes up
-        and it is reported as ready to promote. `--again Lesson-003` names the repeat explicitly.
+        and it is reported as ready to promote. `--again Lesson-003` names the repeat explicitly; `--new` records one apart.
     learn.py mark Lesson-003 promoted|rejected [--reason "..."]
     learn.py check             prune candidates: files over budget, finished rows, citations of
                             files or lines that no longer exist.
@@ -122,25 +122,33 @@ def cmd_add(ws: Workspace, args) -> None:
     args.target = target_of(args.target)
     lines, table = rows(ws)
     rejected = next((c for _, c in table if c[6].startswith("rejected") and similar(c[2], args.lesson)), None)
-    if rejected and not args.again:
-        die(f"the user already rejected this as {rejected[0]} ({rejected[6]}). Don't propose it again.")
+    if rejected and not args.again and not args.new:
+        die(f"the user already rejected this as {rejected[0]} ({rejected[6]}): \"{rejected[2]}\". The match is by "
+            "shared words, so it can be wrong: if this is another lesson, show the user both and, on their word, add "
+            "it with --new; otherwise don't propose it again.")
     open_rows = [(i, c) for i, c in table if c[6] == "open"]
     match = next(((i, c) for i, c in open_rows if same_lesson(c[0], args.again)), None) if args.again else \
-        next(((i, c) for i, c in open_rows if similar(c[2], args.lesson)), None)
+        None if args.new else next(((i, c) for i, c in open_rows if similar(c[2], args.lesson)), None)
     if args.again and not match:
         die(f"no open lesson {args.again}")
     if match:
         i, c = match
         task = task_of(args.source)
         if task and ws.task_dir(task).is_dir() and task in [task_of(x) for x in c[3].split(",")]:
-            print(f"{c[0]} is already recorded for {task}; it counts again when another task brings it back.")
+            print(f"{c[0]} is already recorded for {task}; it counts again when another task brings it back. Matched "
+                  f"by shared words with \"{c[2]}\": if this is another lesson, add it with --new.")
             return
         c[5] = str(count(c[5]) + 1)
-        c[3] = c[3] if args.source in c[3] else f"{c[3]}, {args.source}"
+        appended = args.source not in c[3]
+        c[3] = f"{c[3]}, {args.source}" if appended else c[3]
         lines[i] = "| " + " | ".join(c) + " |"
         save(ws, lines)
         print(f"{c[0]} seen {c[5]} times: ready to promote into {c[4]}. Propose the rule text to the user; "
               f"once written, run learn.py mark {c[0]} promoted.")
+        if not args.again:
+            undo = f" and remove `{args.source}` from its sources" if appended else ""
+            print(f"Matched by shared words with \"{c[2]}\". If this is another lesson, set {c[0]}'s count back to "
+                  f"{count(c[5]) - 1}{undo} in learnings.md, then add this one with --new.")
         return
     n = highest_id(ws, table) + 1
     row = f"| Lesson-{n:03d} | {today()} | {cell(args.lesson)} | {cell(args.source)} | {cell(args.target)} | 1 | open |"
@@ -283,6 +291,7 @@ def main() -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("add"); a.add_argument("lesson"); a.add_argument("--source", required=True)
     a.add_argument("--target", default="rules.md"); a.add_argument("--again")
+    a.add_argument("--new", action="store_true", help="a lesson of its own, though its words match a recorded one")
     m = sub.add_parser("mark"); m.add_argument("id"); m.add_argument("status", choices=["promoted", "rejected"])
     m.add_argument("--reason", default="")
     sub.add_parser("check")

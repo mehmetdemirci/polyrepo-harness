@@ -20,7 +20,7 @@ Never read the whole hub or scan every repo "just in case".
 ## Non-negotiables
 - **No code without an approved plan.** Work follows `workflow.md`: Intent → Spec → Plan → the user approves → Build → Verify → Review → Learn → Release.
 - **Build in the task's worktrees.** `task.py worktree` makes `.worktrees/<id>/<repo>` on branch `polyrepo/<id>` (a monorepo's unit: its folder in `.worktrees/<id>/<knowledge repo>/`); edit there, not in the checkouts.
-- **No guessing.** Open questions are asked, not assumed. Unknowns are written as `[TBD]`.
+- **No guessing.** A question whose answer changes scope, a contract or behaviour is asked, not assumed. Unknowns are written as `[TBD]`.
 - **Plan and code change together.** If the implementation departs from `plan.md`, update the plan in the same change and get it re-approved.
 - **Done means the goal is met.** Each acceptance criterion with evidence, each repo's approved tests and the team's required checks passing, recorded by `task.py run` and `task.py check`, an independent review; `task.py close` checks them all.
 - **Every fact has a source.** Hub notes cite `repo/path:line` (a service page cites paths inside its repo). Never write secrets, hostnames, tokens or personal data.

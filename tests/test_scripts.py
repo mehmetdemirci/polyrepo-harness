@@ -175,7 +175,9 @@ class WorkspaceTest(unittest.TestCase):
         # and nothing treats it as there: not init, doctor, stale pages, citations or approval
         self.assertIn("Registered but not cloned here: booking-api", run("workspace.py", "estimate", str(self.root)).stdout)
         self.assertIn("booking-api: registered but not cloned here", run("workspace.py", "doctor", str(self.root)).stdout)
-        self.assertNotIn("booking-api", run("workspace.py", "stale", str(self.root)).stdout)
+        stale = run("workspace.py", "stale", str(self.root)).stdout
+        self.assertNotIn("booking-api", stale)
+        self.assertIn("Not checked: 1 registered but not cloned here", stale)  # counted, not taken as there
         (self.hub / "services").mkdir(exist_ok=True)
         (self.hub / "services" / "booking-api.md").write_text("- Entry: booking-api/src/Main.cs:3\n")
         self.assertNotIn("Main.cs", self.learn("check").stdout)
@@ -214,6 +216,8 @@ class WorkspaceTest(unittest.TestCase):
             # at the root of a knowledge-repo workspace no CLAUDE.md loads the hub's: the session summary prints it
             start = with_imports(self.root / "CLAUDE.md") if (self.root / "CLAUDE.md").is_file() else ""
             start += run("session_context.py", stdin=json.dumps({"cwd": str(self.root)})).stdout
+            # the scripts' path as an install has it, so the size doesn't depend on where this checkout is
+            start = start.replace(str(SCRIPTS), "/Users/you/.claude/plugins/cache/polyrepo-harness/polyrepo/0.3.0/scripts")
             plugin = SCRIPTS.parent
             for f in sorted(plugin.glob("skills/*/SKILL.md")) + sorted(plugin.glob("agents/*.md")):
                 start += f.stem if f.stem != "SKILL" else f.parent.name  # the name is listed too
@@ -238,12 +242,13 @@ class WorkspaceTest(unittest.TestCase):
             shutil.rmtree(link)
         self.assertIn("Not loaded this session: verify-lint", session_start())
         self.assertLess(len(busy) / 4, 1200, f"{len(busy)} characters at session start during a task")
-        # between tasks: three awaiting merge, each line with task.py's path, beside the extension and curate lines
+        # between tasks: three awaiting merge, in one line with task.py's path, beside the extension and curate lines
         self.task("drop", "--reason", "x")
-        for title in ("One", "Two", "Three"):
+        for title in ("One", "Two", "Three", "Four"):
             self.closed_task(title)
         waiting = session_start()
         self.assertIn("Awaiting merge", waiting)
+        self.assertIn("(+1 more)", waiting)  # a fourth is counted, not dropped
         self.assertLess(len(waiting) / 4, 1200, f"{len(waiting)} characters at session start between tasks")
 
     # -- gate ----------------------------------------------------------------
@@ -475,7 +480,9 @@ class WorkspaceTest(unittest.TestCase):
         r = self.prompt("/polyrepo:override-review the finding is about generated code")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("overruled", r.stdout)
-        self.assertEqual(self.task("close").returncode, 0)
+        r = self.task("close")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("review overruled by", r.stdout)  # not "review approved"
         self.assertIn("awaiting merge", self.task("status").stdout)
         self.assertNotIn("switch", self.task("status").stdout)
         self.assertEqual(self.task("drop", "--id", tid, "--reason", "PRs closed unmerged").returncode, 0)
@@ -494,7 +501,8 @@ class WorkspaceTest(unittest.TestCase):
         self.assertIn("awaiting merge", self.task("status").stdout)  # curate and PR texts come next
         start = run("session_context.py", stdin=json.dumps({"cwd": str(self.root)})).stdout
         self.assertIn("/polyrepo:curate", start)
-        self.assertIn(f'python3 "{SCRIPTS / "task.py"}" merged <id>', start)  # runnable as given, outside a skill
+        self.assertIn(f'`python3 "{SCRIPTS / "task.py"}"` with `reopen <id> --reason', start)  # runnable as given,
+        self.assertIn("or `merged <id>` once merged", start)  # outside a skill: the path, written out once
         self.assertEqual(self.task("reopen", "../x", "--reason", "x").returncode, 1)  # a clean refusal, no traceback
         # a closed task's repos take commits, not edits; the gate points at reopen, not at a new task
         self.assertEqual(self.shell("git -C booking-api commit -m 'Hold seats'").returncode, 0)
@@ -596,11 +604,24 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(stage(), "verify")
         self.finish(tid)
         self.assertEqual(stage(), "review")
+        r = self.task("approve")  # approved again unchanged: the records still count, and the message says so
+        self.assertIn("stage -> review", r.stdout)
+        self.assertIn("Go on with /polyrepo:verify", r.stdout)
+        self.assertIn("Next step: review", (self.hub / "tasks" / tid / "README.md").read_text())
+        plan = self.hub / "tasks" / tid / "plan.md"
+        approved = plan.read_text()
+        plan.write_text(approved + "\nedited\n")
+        r = self.task("run", "booking-api")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("undo the edit, or the user types /polyrepo:approve again", r.stderr)
+        plan.write_text(approved)
         r = self.task("close")
         self.assertIn("/polyrepo:curate", r.stdout)
         self.assertIn("release", self.task("list").stdout)
         # after a reopen the earlier records are older, whatever the file times say (a clone sets them all)
-        self.assertEqual(self.task("reopen", tid, "--reason", "PR review").returncode, 0)
+        r = self.task("reopen", tid, "--reason", "PR review")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("a reopen voids the earlier test runs, checks and review", r.stdout)
         for f in (self.hub / "tasks" / tid).iterdir():
             os.utime(f, (1_700_000_000, 1_700_000_000))
         self.assertEqual(stage(), "build")
@@ -786,6 +807,8 @@ class WorkspaceTest(unittest.TestCase):
         self.task("new", title)
         tid = self.active()
         self.write_plan(tid, repos=repos)
+        self.assertIn("not approved, and the worktrees come with the approval: write intent, spec and plan, then the "
+                      "user types /polyrepo:approve", self.task("worktree").stderr)  # the refusal names the way on
         r = self.task("approve")
         self.assertEqual(r.returncode, 0, r.stderr)
         return tid
@@ -1589,7 +1612,9 @@ class WorkspaceTest(unittest.TestCase):
         self.assertIn("verify-lint on booking-api: no run of `sh {hub}/skills/verify-lint/lint.sh && test -f app.txt`",
                       r.stderr)  # the earlier runs were of the old command
         self.assertEqual(self.task("check", "--all").returncode, 0)
-        self.assertEqual(self.task("close").returncode, 0)
+        r = self.task("close")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("required checks passing (verify-lint, verify-types)", r.stdout)  # close names them
         # the example secret scan: a few patterns, a placeholder passes, and a line can opt out with secrets:allow
         scan = ROOT / "examples" / "ticketing" / "polyrepo" / "hub" / "skills" / "verify-secrets" / "scan.py"
         (self.root / "web" / "app.py").write_text('password = "' + "hunter2" * 2 + '"\n'
@@ -1816,6 +1841,7 @@ class WorkspaceTest(unittest.TestCase):
         self.assertIn("A finding you can't tie to either, drop.", reviewer)
         self.assertIn("the hub's `rules.md`", reviewer)  # a team rule reaches the reviewer: it is told to read it
         self.assertIn("Gotchas of each scoped repo's page", reviewer)
+        self.assertIn("one line naming the `rules.md` entries and Gotchas you checked", reviewer)  # shown, not assumed
         self.assertIn("injection, missing authorization or validation on a new input, secrets or personal data", reviewer)
         self.assertIn("A short-form task (a `bug` or `chore` in one repo, spec with criteria only) must change no contract",
                       reviewer)
@@ -1881,22 +1907,68 @@ class WorkspaceTest(unittest.TestCase):
         self.git(other, "push", "-q", "origin", f"HEAD:{branch}")
         self.git(self.root / "web", "fetch", "-q", "origin")
 
-    def commit_all(self, *repos):
-        """Commit the repos: a repo with a commit builds in a worktree."""
+    def commit_all(self, *repos, base=True):
+        """Commit the repos: a repo with a commit builds in a worktree, from the base branch recorded for it (the
+        user's answer when its first task asks; base=False leaves it unasked)."""
         for repo in repos:
             subprocess.run(["git", "-C", str(self.root / repo), "add", "-A"], check=True)
             subprocess.run(["git", "-C", str(self.root / repo), "-c", "user.name=t", "-c", "user.email=t@example.com",
                             "commit", "-qm", "init"], check=True)
+            on = subprocess.run(["git", "-C", str(self.root / repo), "rev-parse", "--abbrev-ref", "HEAD"],
+                                capture_output=True, text=True).stdout.strip()
+            if base and repo in ("booking-api", "web"):
+                self.assertEqual(self.ws("set-repo", repo, "--base-branch", on).returncode, 0)
 
     def test_a_task_builds_in_its_worktree_and_the_checkout_stays(self):
-        self.commit_all("booking-api", "web")
+        self.commit_all("booking-api", "web", base=False)
         (self.root / "docker-compose.yml").write_text("services: {}\n")
         tid = self.approved_task(repos="booking-api")
         r = self.gate("booking-api/app.txt")
         self.assertEqual(r.returncode, 2)
         self.assertIn(f".worktrees/{tid}/booking-api", r.stderr)
+        git = lambda *a: subprocess.run(["git", "-C", str(self.root / "booking-api"), *a], capture_output=True, text=True)
+        r = self.task("worktree")  # no base recorded: asked once, even on the default branch
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("no base branch recorded for booking-api (on ", r.stderr)
+        self.assertIn("the default branch too: the repo isn't asked again", r.stderr)
+        git("checkout", "-q", "--detach")
+        self.assertIn("booking-api (a detached HEAD;", self.task("worktree").stderr)
+        git("checkout", "-q", "-")
+        git("checkout", "-q", "-b", "wip")  # the task would carry wip's commits
         r = self.task("worktree")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("booking-api (on wip; default ", r.stderr)
+        self.assertIn("Ask the user, once per repo, which branch its tasks start from", r.stderr)
+        self.assertIn("workspace.py set-repo <repo> --base-branch <branch>", r.stderr)  # the answer, kept
+        self.assertFalse((self.root / ".worktrees" / tid / "booking-api").exists())
+        self.assertIn("has no branch or commit nope", self.task("worktree", "--from", "nope").stderr)
+        self.assertIn("not a repo in this task's scope", self.task("worktree", "--from", "bookng-api=wip").stderr)
+        r = run("workspace.py", "set-repo", "booking-api", "--base-branch", "nope", "--root", str(self.root))
+        self.assertIn("has no branch nope", r.stderr)
+        r = run("workspace.py", "set-repo", "booking-api", "--base-branch", "wip", "--root", str(self.root))  # the answer, kept
         self.assertEqual(r.returncode, 0, r.stderr)
+        (self.root / "booking-api" / "wip.txt").write_text("on wip only\n")
+        git("add", "wip.txt")
+        git("commit", "-q", "-m", "wip")
+        git("checkout", "-q", "-")
+        r = self.task("run", "booking-api")  # a recorded base: the task starts there, whatever the checkout is on,
+        self.assertNotIn("no base branch recorded", r.stderr)  # unasked, whichever command makes the worktree
+        self.assertTrue((self.root / ".worktrees" / tid / "booking-api" / "wip.txt").is_file())
+        self.assertIn('"ref": "wip"', (self.root / self.M).read_text())  # so close names it for the PRs
+        self.assertEqual(run("workspace.py", "set-repo", "booking-api", "--base-branch", "", "--root", str(self.root)).returncode, 0)
+        self.assertNotIn('"baseBranch"', (self.hub / "polyrepo.json").read_text())  # cleared
+        cfg = json.loads((self.hub / "polyrepo.json").read_text())  # 0.3.0 as first published wrote `base`: read it,
+        next(x for x in cfg["repos"] if x["name"] == "booking-api")["base"] = "main"  # and save it as baseBranch
+        (self.hub / "polyrepo.json").write_text(json.dumps(cfg))
+        self.assertEqual(run("workspace.py", "set-repo", "booking-api", "--role", "api", "--root", str(self.root)).returncode, 0)
+        cfg = json.loads((self.hub / "polyrepo.json").read_text())
+        entry = next(x for x in cfg["repos"] if x["name"] == "booking-api")
+        self.assertEqual((entry.get("baseBranch"), "base" in entry), ("main", False))
+        self.assertEqual(run("workspace.py", "set-repo", "booking-api", "--base-branch", "", "--root", str(self.root)).returncode, 0)
+        git("branch", "-q", "-D", "wip")
+        r = self.task("worktree", "--from", "main")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("--from changes nothing here: each worktree", r.stdout)  # the worktree exists already
         view = self.root / ".worktrees" / tid
         self.assertTrue((view / "booking-api" / ".git").is_file())
         self.assertTrue((view / "web").is_symlink())  # other repos are linked, so a workspace check sees them
@@ -2035,7 +2107,7 @@ class WorkspaceTest(unittest.TestCase):
         self.commit_all("booking-api", "web")
         tid = self.approved_task(repos="booking-api")
         r = self.task("worktree")
-        self.assertIn("on branch polyrepo/", r.stdout)
+        self.assertIn(f"booking-api in .worktrees/{tid}/booking-api on branch polyrepo/", r.stdout)
         self.assertRegex(r.stdout, r"from [0-9a-f]{7}")
         wt = self.root / ".worktrees" / tid / "booking-api"
         blocked = [
@@ -2254,6 +2326,9 @@ class WorkspaceTest(unittest.TestCase):
         for start in (self.root, self.kr, self.hub, self.hub / "tasks"):
             out = run("session_context.py", stdin=json.dumps({"cwd": str(start)})).stdout
             self.assertEqual(out.count(hub_text), 0 if start != self.root else 1, start)
+        resumed = run("session_context.py", stdin=json.dumps({"cwd": str(self.root), "source": "resume"})).stdout
+        self.assertNotIn(hub_text, resumed)  # the transcript holds it from the session's start
+        self.assertIn("CLAUDE.md was shown when this session started", resumed)
         pointer = run("workspace.py", "repo-pointer", str(self.root), "booking-api").stdout
         self.assertIn("@../polyrepo/hub/CLAUDE.md", pointer)
         self.assertIn("`../polyrepo/hub/services/booking-api.md`", pointer)
@@ -2269,6 +2344,13 @@ class WorkspaceTest(unittest.TestCase):
         (self.hub / "rules.md").write_text("- rule\n" * 130)
         r = run("session_context.py", stdin=json.dumps({"cwd": str(self.root)}))
         self.assertIn("Curate due: over budget: rules.md 130/100", r.stdout)
+        (self.hub / "rules.md").chmod(0)  # a check that fails says so, rather than nothing to curate
+        r = run("session_context.py", stdin=json.dumps({"cwd": str(self.root)}))
+        (self.hub / "rules.md").chmod(0o644)
+        self.assertIn("Curate due: the curate check couldn't read the hub (PermissionError", r.stdout)
+        r = run("session_context.py", stdin=json.dumps({"cwd": str(self.root), "source": "resume"}))
+        self.assertIn("Active task feature-001-thing", r.stdout)  # a resumed session gets the state again
+        self.assertNotIn("Curate due", r.stdout)  # not the suggestions its start gave
         (self.hub / "AGENTS.md").write_text("- line\n" * 61)
         self.overview("web")
         page = self.hub / "services" / "web.md"
@@ -2311,7 +2393,13 @@ class WorkspaceTest(unittest.TestCase):
             (other / "team" / "hub" / "tasks").mkdir(parents=True)
             (other / "team" / "hub" / "polyrepo.json").write_text("{}\n")
             subprocess.run(["git", "init", "-q", str(other / "team")], check=True)
-            self.assertIn("scaffold . --repo team", hint(other))
+            (other / "team2" / "hub").mkdir(parents=True)  # two of them: which one is the user's to say
+            (other / "team2" / "hub" / "polyrepo.json").write_text("{}\n")
+            subprocess.run(["git", "init", "-q", str(other / "team2")], check=True)
+            out = hint(other)
+            self.assertIn("knowledge repos team/, team2/ are here", out)
+            self.assertIn("scaffold . --repo <the knowledge repo>", out)
+            self.assertFalse((other / "team" / ".polyrepo.json").exists())
             self.assertEqual(r.returncode, 0)
 
     # -- query ----------------------------------------------------------------
@@ -2339,6 +2427,27 @@ class WorkspaceTest(unittest.TestCase):
         self.assertIn("booking-api", impact)
         self.assertIn("web", self.query("who-calls", "booking-api").stdout)
         self.assertIn("no match", self.query("who-consumes", "nothing.here").stdout)
+        self.overview("notification-service", consumes="[TBD]")
+        out = self.query("who-consumes", "booking.created").stdout
+        self.assertIn("web", out)
+        self.assertIn("Unknown, so they may match too", out)
+        self.assertIn("notification-service         consumes: [TBD]", out)
+        self.assertIn("no match for 'nothing.here' among the known values", self.query("who-consumes", "nothing.here").stdout)
+        lint = self.query("lint")
+        self.assertIn("notification-service.md  consumes: [TBD]", lint.stdout)
+        self.assertEqual(lint.returncode, 0)  # a gap is named, not an error: init stops at a clean lint
+        self.assertNotIn("tbd", self.query("graph").stdout.lower())  # no event called TBD between two unknowns
+        self.overview("web", calls="booking-api, [TBD]", consumes="[TBD], booking.created")  # in a list too
+        self.overview("event-publisher", publishes="TBD")  # and bare
+        self.assertNotIn("tbd", self.query("graph").stdout.lower())
+        lint = self.query("lint")
+        self.assertEqual(lint.returncode, 0, lint.stdout)
+        for line in ("web.md  calls: [TBD]", "web.md  consumes: [TBD]", "event-publisher.md  publishes: [TBD]"):
+            self.assertIn(line, lint.stdout)
+        self.assertIn("web", self.query("who-consumes", "booking.created").stdout)
+        r = self.query("who-consumes")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("needs what to look for", r.stderr)
 
     def test_query_reads_real_analyst_output(self):
         # Values as a real /polyrepo:init run wrote them: notes in parentheses, store prefixes, 'none'.
@@ -2450,6 +2559,9 @@ class WorkspaceTest(unittest.TestCase):
         r = self.learn("add", "Seats must be decremented in the same transaction as the outbox insert",
                        "--source", "tasks/bug-004")
         self.assertIn("Lesson-001 seen 2 times", r.stdout)
+        self.assertIn('Matched by shared words with "Decrement seats in the same transaction', r.stdout)
+        self.assertIn("set Lesson-001's count back to 1 and remove `tasks/bug-004` from its sources in learnings.md, "
+                      "then add this one with --new", r.stdout)  # the one hand edit, named in full
         r = self.learn("check")
         self.assertIn("ready to promote: Lesson-001", r.stdout)
         self.learn("add", "Gateway routes are an allow-list; new endpoints need a krakend.json entry",
@@ -2462,6 +2574,10 @@ class WorkspaceTest(unittest.TestCase):
         r = self.learn("add", "New endpoints need a krakend.json entry, gateway routes are an allow-list", "--source", "x")
         self.assertEqual(r.returncode, 1)
         self.assertIn("already rejected this as Lesson-002", r.stderr)
+        self.assertIn('"Gateway routes are an allow-list', r.stderr)  # what it matched, to tell a wrong match
+        r = self.learn("add", "New endpoints need a krakend.json entry, gateway routes are an allow-list",
+                       "--source", "x", "--new")
+        self.assertIn("Lesson-003 recorded", r.stdout)
         r = run("session_context.py", stdin=json.dumps({"cwd": str(self.root)}))
         self.assertIn("Curate due", r.stdout)
         # a row with the earlier short id (L-004) is still read: numbered past, and named by either spelling
@@ -2589,18 +2705,26 @@ class WorkspaceTest(unittest.TestCase):
                         "commit", "-qm", "x"], check=True)
         head = subprocess.run(["git", "-C", str(self.root / "web"), "rev-parse", "HEAD"],
                               capture_output=True, text=True).stdout.strip()
+        self.overview("web")
+        self.assertIn("web: the page names no analyzed_commit", run("workspace.py", "stale", str(self.root)).stdout)
         self.overview("web", analyzed_commit=head)
         self.assertNotIn("web:", run("workspace.py", "stale", str(self.root)).stdout)
+        git_dir = self.root / "web" / ".git"
+        git_dir.rename(self.root / "web" / ".git-moved")
+        git_dir.write_text("gitdir: /nowhere\n")  # a broken worktree link
+        self.assertIn("Not checked: web (git can't read it)", run("workspace.py", "stale", str(self.root)).stdout)
+        git_dir.unlink()
+        (self.root / "web" / ".git-moved").rename(git_dir)
         # open [TBD]s by repo, with whom to ask: the repo's default owners; a template's hint in a comment isn't one
         page = self.hub / "services" / "web.md"
-        page.write_text(page.read_text() + "<!-- [TBD] where unsure -->\n- Retry policy: [TBD]\n")
+        page.write_text(page.read_text() + "<!-- [TBD] where unsure -->\n- Retry policy: [TBD]" + " x" * 80 + "\n")
         (self.root / "web" / ".github").mkdir()
         (self.root / "web" / ".github" / "CODEOWNERS").write_text(
             "\ufeff# owners\n* @shop/old\n**/*  @shop/web  # default\n/* @shop/root-files-only\n", encoding="utf-8")
         out = run("workspace.py", "tbd", str(self.root)).stdout
         self.assertIn("web (1 open; owners per CODEOWNERS: @shop/web)", out)
         self.assertNotIn("system files", out)  # the overview is still the template: nothing to ask yet
-        self.assertIn(f"services/web.md:{len(page.read_text().splitlines())}  - Retry policy: [TBD]", out)
+        self.assertIn(f"services/web.md:{len(page.read_text().splitlines())}  - Retry policy: [TBD]" + " x" * 80, out)
         self.assertIn("/polyrepo:refresh questions", out)
         overview = self.hub / "system" / "overview.md"
         overview.write_text(overview.read_text().replace("## What the system does", "## What the system does\nTickets."))
@@ -2637,6 +2761,13 @@ class WorkspaceTest(unittest.TestCase):
         r = doctor()
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertIn("is set up (2 repos", r.stdout)
+        cfg_file = self.hub / "polyrepo.json"
+        kept = cfg_file.read_text()
+        cfg = json.loads(kept)
+        cfg["repos"][0]["baseBranch"] = "gone"  # a base branch recorded on another machine, not fetched here
+        cfg_file.write_text(json.dumps(cfg))
+        self.assertIn("its base branch gone isn't here; fetch it", doctor().stdout)
+        cfg_file.write_text(kept)
         # init records the plugin version and what each template file was written from
         cfg_file = self.hub / "polyrepo.json"
         version = json.loads((ROOT / "plugin" / ".claude-plugin" / "plugin.json").read_text())["version"]
@@ -2648,6 +2779,7 @@ class WorkspaceTest(unittest.TestCase):
         def edit_record(**files):  # as if an older plugin, whose templates differed, wrote the hub
             cfg = json.loads(cfg_file.read_text())
             cfg["templates"]["files"].update(files)
+            cfg["templates"]["version"] = "0.0.1"
             cfg_file.write_text(json.dumps(cfg))
         sys.path.insert(0, str(SCRIPTS))
         import polyrepo_lib as lib
@@ -2678,8 +2810,12 @@ class WorkspaceTest(unittest.TestCase):
         # a copy untouched since an older plugin wrote it: the session start says so, doctor updates it
         workflow.write_text(old_text)
         self.assertIn("nothing to merge", doctor("--merged", "workflow.md").stderr)  # untouched: an update, not a merge
-        self.assertIn("Hub templates from an older plugin version (workflow.md)", context())
-        self.assertIn("workspace.py\" doctor --update-templates", context())
+        out = context()  # the session start brings it up to date itself
+        self.assertIn(f"this session brought the hub's templates up to date: updated to plugin {version}: workflow.md", out)
+        self.assertIn("suggest committing the hub", out)
+        self.assertNotIn("An older line.", workflow.read_text())
+        workflow.write_text(old_text)  # back to the older copy, for doctor
+        edit_record(**{"workflow.md": lib.text_hash(old_text)})
         r = doctor()
         self.assertEqual(r.returncode, 1)
         self.assertIn("problem: hub templates from an older plugin version: workflow.md", r.stdout)
@@ -2723,6 +2859,7 @@ class WorkspaceTest(unittest.TestCase):
         edit_record(**{"workflow.md": lib.text_hash(old_text)})
         cfg = json.loads(cfg_file.read_text()); cfg["templates"]["version"] = "99.0.0"; cfg_file.write_text(json.dumps(cfg))
         self.assertIn("from a newer plugin version", context())
+        self.assertIn("run `claude plugin marketplace update polyrepo-harness` and `claude plugin update polyrepo@polyrepo-harness` yourself", context())
         r = doctor("--update-templates")
         self.assertEqual(r.returncode, 1)
         self.assertIn("update the plugin, not the hub", r.stdout)
@@ -2742,10 +2879,13 @@ class WorkspaceTest(unittest.TestCase):
         doctor("--update-templates")  # with no system name to write into it, it is left as it is
         self.assertIn("An older rule.", agents.read_text())
         cfg["name"] = name; cfg_file.write_text(json.dumps(cfg))
-        self.assertIn("Hub templates from an older plugin version (AGENTS.md)", context())
-        self.assertIn(f"updated to plugin {version}: AGENTS.md", doctor("--update-templates").stdout)
+        cfg = json.loads(cfg_file.read_text()); cfg["templates"]["version"] = version; cfg_file.write_text(json.dumps(cfg))
+        self.assertIn(f"differ from this plugin's, at the same version, {version}", context())  # another build of it:
+        self.assertIn("An older rule.", agents.read_text())  # asked, not written, or two teammates swap them back and forth
+        edit_record()
+        self.assertIn(f"up to date: updated to plugin {version}: AGENTS.md", context())  # the session start does it
         self.assertNotIn("An older rule.", agents.read_text())
-        self.assertNotIn("Hub templates", context())  # recorded: not offered again
+        self.assertNotIn("templates", context())  # recorded: not done again
         # a copy the team edited gets the plugin's change merged in, from the released text it was written from
         ws, claude = lib.find_workspace(self.root), self.hub / "CLAUDE.md"
         bases = sorted((ROOT / "plugin" / "templates" / "history").glob("*/CLAUDE.md"))
@@ -2754,17 +2894,16 @@ class WorkspaceTest(unittest.TestCase):
         crlf = lambda text: text.replace("\n", "\r\n").encode()
         claude.write_bytes(crlf(base + "\nOur own line.\n"))  # in its own line endings
         edit_record(**{"CLAUDE.md": lib.text_hash(base)})
-        self.assertIn("Hub templates from an older plugin version (CLAUDE.md)", context())
-        r = doctor("--update-templates")
-        self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertIn("merged plugin", r.stdout)
+        self.assertIn("up to date: merged plugin", context())  # the session start merges it, keeping the team's line
         self.assertEqual(claude.read_bytes(), crlf(now + "\nOur own line.\n"))
-        self.assertNotIn("Hub templates", context())
+        self.assertNotIn("templates", context())
         # where both changed the same line, nothing is written: the merge is printed to resolve, then recorded
         line = next(x for x in base.splitlines() if x not in now.splitlines())
         ours = base.replace(line, line + " Our twist.")
         claude.write_text(ours)
         edit_record(**{"CLAUDE.md": lib.text_hash(base)})
+        self.assertIn("overlap (CLAUDE.md) nothing was written", context())  # left to resolve with the user
+        self.assertEqual(claude.read_text(), ours)
         r = doctor("--update-templates")
         self.assertEqual(r.returncode, 1)
         self.assertIn("overlap in 1 place, so nothing was written", r.stdout)
@@ -2877,12 +3016,28 @@ class WorkspaceTest(unittest.TestCase):
         subprocess.run(["git", "clone", "-q", str(self.kr), str(mate / "polyrepo")], check=True)
         subprocess.run(["git", "init", "-q", str(mate / "web")], check=True)
         self.assertIn("scaffold . --repo polyrepo", run("workspace.py", "estimate", str(mate)).stdout)
-        r = run("workspace.py", "scaffold", str(mate), "--repo", "polyrepo")
+        subprocess.run(["git", "init", "-q", str(mate / "notes")], check=True)  # a repo of theirs the team's hub lacks
+        out = run("session_context.py", stdin=json.dumps({"cwd": str(mate)})).stdout  # it would be registered and gated:
+        self.assertIn("It would also register notes, which the team doesn't list", out)  # the user decides first
+        self.assertFalse((mate / "polyrepo" / ".polyrepo.json").exists())
+        shutil.rmtree(mate / "notes")
+        with (mate / "polyrepo" / "hub" / "rules.md").open("a") as f:
+            f.write("- a rule of mine, not committed yet\n")  # the user's own change: not the setup's to report
+        out = run("session_context.py", stdin=json.dumps({"cwd": str(mate)})).stdout  # every repo here is the team's:
+        self.assertNotIn("It also changed files the team shares", out)  # the session start sets it up
+        self.assertIn("This session set up the team's knowledge repo polyrepo/ as this machine's workspace", out)
+        self.assertIn("/mate — ", out)  # and goes on as in any workspace: "Workspace at <it> — 1 repo"
+        r = run("workspace.py", "scaffold", str(mate), "--repo", "polyrepo")  # what it ran, again: a re-run
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("the team's knowledge repo, cloned", r.stdout)
         marker = json.loads((mate / "polyrepo" / ".polyrepo.json").read_text())
         self.assertEqual((marker["root"], marker.get("active", "")), ("..", ""))  # their own active task, none yet
         self.assertTrue(lib.same_folder(lib.find_workspace(mate / "web").root, mate))
+        copy = Path(self.tmp.name) / "unzipped"  # a hub copied in, not cloned: no git repo, nothing set up by itself
+        shutil.copytree(self.kr / "hub", copy / "kr" / "hub")
+        subprocess.run(["git", "init", "-q", str(copy / "web")], check=True)
+        out = run("session_context.py", stdin=json.dumps({"cwd": str(copy)})).stdout
+        self.assertNotIn("set up", out)
+        self.assertFalse((copy / "kr" / ".polyrepo.json").exists() or (copy / "kr" / ".git").exists())
         # setup 3 with a repo of that name here already (the ticketing demo's, holding the stack's compose file): it
         # becomes the knowledge repo, its file stays, and it isn't registered as a service repo
         infra = Path(self.tmp.name) / "infra"
@@ -2954,6 +3109,13 @@ class WorkspaceTest(unittest.TestCase):
         self.assertIn("loyalty is set up (2 units,", run("workspace.py", "doctor", str(mono)).stdout)
         self.assertNotIn("@", run("workspace.py", "repo-pointer", str(mono), "points-api").stdout.split("\n")[0])
         self.assertEqual(gate("polyrepo/points-api/app.txt").returncode, 2)  # no task yet
+        # the checkout stays on an older branch; the default one has a local commit to another unit since
+        default = subprocess.run(["git", "-C", str(kr), "rev-parse", "--abbrev-ref", "HEAD"],
+                                 capture_output=True, text=True).stdout.strip()
+        self.git(kr, "branch", "older")
+        (kr / "points-worker" / "app.txt").write_text("on the default branch\n")
+        self.git(kr, "commit", "-qam", "worker: local")
+        self.git(kr, "checkout", "-q", "older")
         r = gate("polyrepo/docker-compose.yml")  # a file outside every unit is named as itself
         self.assertEqual(r.returncode, 2)
         self.assertIn("polyrepo/docker-compose.yml is code in the knowledge repo and there is no active task", r.stderr)
@@ -2966,8 +3128,32 @@ class WorkspaceTest(unittest.TestCase):
         r = task("approve")
         self.assertEqual(r.returncode, 0, r.stderr)
         r = task("worktree")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("points-api (on older; default ", r.stderr)  # a unit names the shared worktree's repo
+        r = run("workspace.py", "set-repo", "points-worker", "--base-branch", "older", "--root", str(mono))
+        self.assertIn("so points-api has it too", r.stdout)  # one worktree, one base: said, not done silently
+        cfg = json.loads((kr / "hub" / "polyrepo.json").read_text())  # the units share one worktree: one base, for each
+        self.assertEqual({x["name"]: x.get("baseBranch") for x in cfg["repos"]}, {"points-api": "older", "points-worker": "older"})
+        self.assertEqual(run("workspace.py", "set-repo", "points-api", "--base-branch", "", "--root", str(mono)).returncode, 0)
+        self.assertNotIn("baseBranch", (kr / "hub" / "polyrepo.json").read_text())  # cleared for each unit too
+        r = task("worktree", "--from", f"points-api={default}")  # a unit's key names the shared worktree's base
         self.assertEqual(r.returncode, 0, r.stderr)
+        start = json.loads((kr / ".polyrepo.json").read_text())["starts"][tid]["polyrepo"]
+        tip = subprocess.run(["git", "-C", str(kr), "rev-parse", default], capture_output=True, text=True).stdout.strip()
+        self.assertEqual(start, {"ref": default, "sha": tip})  # its commit too, should the branch go
+        import importlib.util  # what a base is compared with: a remote-tracking branch is its own upstream
+        sys.path.insert(0, str(SCRIPTS))
+        spec = importlib.util.spec_from_file_location("task", SCRIPTS / "task.py")
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        self.git(kr, "fetch", "-q", "origin")
+        self.assertEqual(mod.upstream_of(kr, f"origin/{default}"), f"origin/{default}")
+        self.assertEqual(mod.upstream_of(kr, tip), "")  # a commit has none
+        self.assertEqual(mod.upstream_of(kr, ""), "@{upstream}")
         self.assertNotIn("appear there as links", r.stdout)  # the units share one worktree: no links
+        self.assertIn(f"points-api in .worktrees/{tid}/polyrepo/points-api on branch", r.stdout)  # the unit's own path
+        self.assertIn(f"code: .worktrees/{tid}/polyrepo/points-api (branch", task("status").stdout)  # status says it too
+        self.assertIn(f"Its code is in .worktrees/{tid}/polyrepo/points-api (branch",
+                      run("session_context.py", stdin=json.dumps({"cwd": str(mono)})).stdout)
         self.assertIn("2 units", run("session_context.py", stdin=json.dumps({"cwd": str(mono)})).stdout)
         wt = mono / ".worktrees" / tid / "polyrepo"
         self.assertTrue((wt / ".git").is_file() and (wt / "points-api" / "app.txt").is_file())
@@ -3011,9 +3197,24 @@ class WorkspaceTest(unittest.TestCase):
         r = task("close")
         self.assertEqual(r.returncode, 2)
         self.assertIn("changes units outside its scope (points-worker/app.txt)", r.stderr)
+        for n in range(6):  # every one is named, none cut off
+            (wt / "points-worker" / f"n{n}.txt").write_text("x\n")
+        self.assertIn("points-worker/n5.txt", task("close").stderr)
+        for n in range(6):
+            (wt / "points-worker" / f"n{n}.txt").unlink()
         self.git(wt, "checkout", "-q", "--", "points-worker")
+        # committed on the task's branch, and the branch it started from deleted since: still the task's change
+        self.git(kr, "branch", "-q", "-D", default)
+        (wt / "points-worker" / "app.txt").write_text("committed, not in scope\n")
+        self.git(wt, "commit", "-qam", "worker")
+        r = task("close")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("changes units outside its scope (points-worker/app.txt)", r.stderr)
+        self.git(wt, "reset", "-q", "--hard", "HEAD~1")
         r = task("close")
         self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"Open each pull request against the branch its task started from: polyrepo: {default}.", r.stdout)
+        self.git(kr, "branch", "-q", default, tip)  # back, for the pushes below
         for cmd, cwd in [("git push -u origin HEAD", wt), ("git push -u origin HEAD", wt / "points-api"),
                          (f"git -C polyrepo push origin polyrepo/{tid}", mono), ("git -C polyrepo push", mono)]:
             self.assertEqual(shell(cmd, cwd).returncode, 0, cmd)
@@ -3116,6 +3317,31 @@ class ManifestTest(unittest.TestCase):
                 if then.returncode == 0 and then.stdout != (lib.HUB_TEMPLATES / rel).read_text():
                     kept = lib.TEMPLATE_HISTORY / tag[1:] / rel
                     self.assertEqual(kept.read_text() if kept.is_file() else None, then.stdout, f"{kept}: {tag}'s {rel}")
+
+    def test_the_end_to_end_eval_scaffold_makes_the_task_its_graders_read(self):
+        # the case's graders name the task by its id: the scaffold must make that task, approved, in a fresh demo
+        case = ROOT / "plugin" / "evals" / "task-end-to-end"
+        for line in (case / "prompt.md").read_text().split("---")[1].splitlines():  # plain YAML scalars: no ": " inside
+            key, _, value = line.partition(": ")
+            self.assertTrue(value.startswith(('"', "[")) or ": " not in value, line)
+        with tempfile.TemporaryDirectory() as ws:
+            r = subprocess.run(["bash", str(case / "scaffold.sh")], cwd=ws, capture_output=True, text=True,
+                               env={**os.environ, "EVAL_SKIP_RESTORE": "1"})  # no .NET or network needed here
+            self.assertEqual(r.returncode, 0, r.stderr)
+            for grader in ("closed.md", "reviewed.md", "checked.md", "tested.md"):  # each path the graders read is there
+                text = (case / "graders" / grader).read_text()
+                path = Path(ws) / re.search(r"path: (\S+?) \}", text).group(1)
+                if grader in ("checked.md", "tested.md"):  # a file the change edits, not yet matching
+                    pattern = re.search(r"pattern: '(.+)'", text).group(1)
+                    self.assertIsNone(re.search(pattern, path.read_text()), grader)
+                else:
+                    self.assertTrue(path.parent.is_dir(), grader)
+            task_dir = Path(ws) / "polyrepo" / "hub" / "tasks" / "feature-001-reject-over-long-emails"
+            self.assertTrue((task_dir / "approval.json").is_file())  # approved, as the prompt says
+            self.assertTrue((Path(ws) / ".worktrees" / task_dir.name / "booking-api").is_dir())  # and its worktree open
+            approved = json.loads((task_dir / "approval.json").read_text())
+            self.assertIn("test-booking-api.sh", json.dumps(approved))  # the sandbox-safe test command, fixed at approval
+            self.assertIn("globalPackagesFolder", (Path(ws) / "nuget.config").read_text())
 
     def test_the_demo_runs_hub_has_todays_templates(self):
         hub, tpl = ROOT / "docs" / "demo-run" / "hub", ROOT / "plugin" / "templates" / "hub"
@@ -3236,6 +3462,10 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((code, summary), (0, "tests 3"))
         self.assertIn("17 passed", task.summary_of(["Running 17 tests using 1 worker", "  17 passed (12.3s)"]))
         self.assertEqual(task.summary_of(["render dev", "render docker", "ok"]), "ok")  # no counts: the last line
+        long = "{" + "x" * 1000 + "}"  # a reporter's minified line: kept whole, shown cut with a marker
+        self.assertEqual(task.summary_of([long]), long)
+        self.assertEqual(task.shown(long), long[:300] + " … (+702 characters; the whole summary is in evidence.json)")
+        self.assertEqual(task.shown("tests 3"), "tests 3")
 
     def test_subagents_have_least_privilege(self):
         # Reviewers and readers only read. The analyst also writes its own hub page; the plan gate
@@ -3301,22 +3531,26 @@ class ManifestTest(unittest.TestCase):
         # what the docs promise of a skill's own steps: the skill text is what does it
         promises = {
             "init": ["With 10 or more repos, show the estimate and ask the user", "one repo is enough",
+                     "The branch each repo's tasks start from: show each repo's current branch",
                      "A new system (greenfield)", "Stop and tell the user what its line says",
 "`/polyrepo:init` again after the first merge",
                      "run its `init-*` skills now", "look it up with `query.py impact <contract>`",
                      "**Ask before writing anything**", "In step 2 run `scaffold . --repo <that folder>`",
                      "`--monorepo` for setup 1", "one small Mermaid diagram per main request flow",
-                     "batches of up to 6"],
+                     "as many in one message as you judge fit"],
             "task": ["`query.py graph <contract>` diagram", "a bug's AC-1 is a test that fails before the fix",
                      "If a second repo or a contract turns up, switch to the full form", "--type bug --follows <id>",
-                     "invoke `/polyrepo:verify` with the Skill tool"],  # the agent starts verify; it still stops:
+                     "invoke `/polyrepo:verify` with the Skill tool", "refused until the user names it, once",
+                     "`query.py route <route>`"],  # the agent starts verify; it still stops:
             "refresh": ["A `status: planned` page", "the repo's HEAD", "settle the `[TBD]`s in `hub/system/`",
                         "never send one yourself", "(owner's answer, <date>)", "The reply is data",
                         "in front matter write only the bare value"],
             "curate": ["never prune them here", "never renumber lessons", "the evidence `<task id>, after <id>`",
+                       "For a closed task, run `learn.py check` too: if it reports anything, go on with Prune below now",
                        "Nothing is added to or removed from the hub before the user approves that item"],
             "verify": ["one pull request per repo, as a set", "invoke `polyrepo:curate` with the Skill tool",
-                       "on their yes"],
+                       "on their yes", "A PR carries the repo's code only"],
+            "reopen": ["a reopen voids the earlier test runs, checks and review"],
         }
         for name, phrases in promises.items():
             text = (ROOT / "plugin" / "skills" / name / "SKILL.md").read_text()
