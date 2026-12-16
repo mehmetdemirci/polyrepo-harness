@@ -8,6 +8,7 @@ can't drift:
         (with no task id in --source, the active task's, or the one awaiting merge, is put in front of it)
         new row in learnings.md, or, if the same lesson is already open, its `seen` count goes up
         and it is reported as ready to promote. `--again Lesson-003` names the repeat explicitly; `--new` records one apart.
+        A rule in rules.md, or in the target section (Gotchas) of a service page, that already says it is named.
     learn.py mark Lesson-003 promoted|rejected [--reason "..."]
     learn.py check             prune candidates: files over budget, finished rows, citations of
                             files or lines that no longer exist.
@@ -16,6 +17,7 @@ Run from anywhere inside a polyrepo workspace (or pass --root).
 """
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -24,7 +26,7 @@ from typing import Dict, List
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from polyrepo_lib import (WORKTREES, Workspace, WorkspaceError, find_workspace, git_out, open_tasks,  # noqa: E402
-                          over_budget, today, valid_task_id)
+                          over_budget, peer_label, today, valid_task_id)
 
 HEADER = "| id | date | lesson | source | target | seen | status |"
 STOP = {"the", "and", "for", "with", "that", "this", "from", "into", "when", "before", "after", "are", "not",
@@ -40,6 +42,8 @@ def same_lesson(a: str, b: str) -> bool:
     ma, mb = LESSON_ID.match(a.strip()), LESSON_ID.match(b.strip())
     return bool(ma and mb) and int(ma.group(1)) == int(mb.group(1))
 CITATION = re.compile(r"(?<![\w/.-])([\w.-]+/[\w./…-]*\.\w+)(?::(\d+))?")
+PEER_BEFORE = re.compile(r"\b([\w.-]+):(?:[\w.-]+`?[\s`]*)?$")  # `ticketing:booking-api` right before (or
+# `ticketing:booking-api/src/X.cs` in one): a peer's if its label is one
 
 
 def highest_id(ws: Workspace, table) -> int:
@@ -111,6 +115,117 @@ def target_of(target: str) -> str:
     return re.sub(r"^(?:[^/#]+/)?hub/", "", target.strip())
 
 
+BULLET = re.compile(r"^\s*(?:(?:[-*+]|\d+\.)\s+(.*)|(Decision-\d+\b.*))$")  # a list item, or an entry as rules.md's template writes it
+SOURCE = re.compile(r"\s*·\s*(?:\d{4}-\d{2}-\d{2}|source:).*$")  # a rule's date, source, why and consequence
+DATED = re.compile(r"\s*·\s*(?:\d{4}-\d{2}-\d{2}|source:[^·]*?)(?=\s*·|\s*$)")  # its date and source: as quoted
+CITES = re.compile(r"\s*·\s*source:[^·]*|\((?:[^()]*/[^()]*|(?:Lesson|L)-\d+)\)")  # sources: not the rule's words
+EXTENSION = re.compile(r"<!--\s*(/?)extension:([\w.-]+)\s*-->")
+
+
+def rule_bullets(lines: List[str], wanted: str):
+    """(bullet text, extension name or '') for each bullet, a wrapped one joined to its continuation lines: all of
+    them, or those in the section a heading starting with `wanted` opens (its subheadings included). Front matter and
+    fenced code are left out."""
+    if lines and lines[0].strip() == "---":
+        lines = lines[next((i for i, l in enumerate(lines[1:], 1) if l.strip() == "---"), len(lines)) + 1:]
+    wanted = wanted.replace("-", " ").strip().lower()
+    out, inside, level, fenced, extension, wrapping = [], not wanted, 0, False, "", False
+    for line in lines:
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        m = EXTENSION.search(line)
+        if m:
+            extension = "" if m.group(1) else m.group(2)
+            continue
+        if line.startswith("#"):
+            wrapping = False
+            depth = len(line) - len(line.lstrip("#"))
+            if wanted and line.lstrip("#").strip().lower().startswith(wanted):
+                inside, level = True, depth
+            elif wanted and inside and depth <= level:
+                inside = False
+            continue
+        b = BULLET.match(line)
+        if inside and b:
+            out.append([(b.group(1) or b.group(2)).strip(), extension])
+        elif inside and wrapping and line.startswith((" ", "\t")) and line.strip():
+            out[-1][0] += " " + line.strip()  # a wrapped bullet: indented, right after it
+        wrapping = bool(inside and line.strip() and (b or wrapping and line.startswith((" ", "\t"))))
+    return out
+
+
+NEGATION = re.compile(r"\b(?:not|no|never|without|cannot)\b|n['\u2019]t\b", re.I)
+
+
+OPPOSITES = [("before", "after"), ("first", "last"), ("run", "skip"), ("add", "remove"), ("allow", "block"),
+             ("enable", "disable"), ("include", "exclude"), ("sync", "async")]
+
+
+def opposed(rule: str, lesson: str) -> bool:
+    """One says a word of a pair (`before`), the other its opposite (`after`) and not the word itself."""
+    side = lambda text: {w[:-1] if w.endswith("s") and w[:-1] in dict(OPPOSITES + [(b, a) for a, b in OPPOSITES])
+                         else w for w in re.findall(r"[a-z]+", text.lower())}
+    r, l = side(rule), side(lesson)
+    return any(a in l and b in r and a not in r or b in l and a in r and b not in r for a, b in OPPOSITES)
+
+
+FRAMING = {"task", "tasks", "get", "make", "sure"}  # the words a lesson names its situation with ("when a task …")
+
+
+def stems(text: str) -> set:
+    """The words of `text` as a rule and a lesson share them: a dotted name by its parts (`ticketing.outbox`), each
+    word with a plain ending cut (`changes`, `changed` and `change` alike), the framing words left out."""
+    out = set()
+    for w in words(text):
+        for part in w.split("."):
+            if len(part) > 2 and part not in STOP and part not in FRAMING:
+                cut = next((part[:-len(e)] for e in ("ing", "ed", "es", "s", "e")
+                            if part.endswith(e) and len(part) - len(e) >= 3), part)
+                out.add(cut)
+    return out
+
+
+def says(rule: str, lesson: str) -> bool:
+    """The rule holds nearly every word of the lesson (a rule is often a paragraph, the lesson one line of it), and
+    neither denies what the other says: "never" and "not" are stop words to the count, so they are checked apart, as
+    are a few opposite pairs ("before" and "after", "run" and "skip"). It is read twice, the rule alone and with its
+    why and consequence: either one, all three checks on the same text."""
+    lesson = CITES.sub("", lesson)  # sources aside, on both sides
+    wl = stems(lesson)
+
+    def holds(text: str) -> bool:
+        return (len(wl) >= 3 and len(wl & stems(text)) / len(wl) >= 0.8
+                and bool(NEGATION.search(text)) == bool(NEGATION.search(lesson)) and not opposed(text, lesson))
+    return holds(CITES.sub("", SOURCE.sub("", rule))) or holds(CITES.sub("", rule))
+
+
+def rule_in_place(ws: Workspace, targets: List[str], lesson: str) -> str:
+    """A rule that already says this lesson, as `page: "text"` (and, for a team extension's rule, where to change it),
+    else '': a bullet of rules.md, or of the section a service page target names (Gotchas by default). Other pages and
+    anything outside the hub aren't read."""
+    pages = []
+    for target in targets:
+        page, _, section = target.partition("#")
+        if page.startswith("services/"):
+            pages.append((page, section or "Gotchas"))
+    for name, wanted in dict.fromkeys(pages + [("rules.md", "")]):
+        f = ws.hub / name
+        try:
+            f.resolve().relative_to(ws.hub.resolve())
+            lines = f.read_text(encoding="utf-8", errors="replace").splitlines() if f.is_file() else []
+        except (ValueError, OSError):
+            continue
+        for text, extension in rule_bullets(lines, wanted):
+            if says(text, lesson):
+                where = f'{name}: "{DATED.sub("", text).strip()}"'
+                return where + (f", from the team's extension {extension}: change hub/skills/{extension}/RULE.md, "
+                                "not rules.md" if extension else "")
+    return ""
+
+
 def cmd_add(ws: Workspace, args) -> None:
     # A task's own repeat must not count as a second sighting: a source without a task id gets the active task's,
     # or, after close (curate runs then), the one task awaiting merge.
@@ -131,6 +246,10 @@ def cmd_add(ws: Workspace, args) -> None:
         None if args.new else next(((i, c) for i, c in open_rows if similar(c[2], args.lesson)), None)
     if args.again and not match:
         die(f"no open lesson {args.again}")
+    rule = rule_in_place(ws, [args.target] + ([match[1][4]] if match else []), args.lesson)
+    in_place = (f"A rule already says this ({rule}), matched by words: if it does say the same, it was in place and the "
+                "mistake happened anyway. Propose to the user a sharper wording of that rule, or a check that enforces "
+                "it, rather than one more rule.")
     if match:
         i, c = match
         task = task_of(args.source)
@@ -138,24 +257,32 @@ def cmd_add(ws: Workspace, args) -> None:
             print(f"{c[0]} is already recorded for {task}; it counts again when another task brings it back. Matched "
                   f"by shared words with \"{c[2]}\": if this is another lesson, add it with --new.")
             return
+        if rule:
+            print(in_place)
         c[5] = str(count(c[5]) + 1)
         appended = args.source not in c[3]
         c[3] = f"{c[3]}, {args.source}" if appended else c[3]
         lines[i] = "| " + " | ".join(c) + " |"
         save(ws, lines)
-        print(f"{c[0]} seen {c[5]} times: ready to promote into {c[4]}. Propose the rule text to the user; "
+        print(f"{c[0]} seen {c[5]} times: ready to promote; the sharper rule or the check is its promotion. Once written, run "
+              f"learn.py mark {c[0]} promoted." if rule else
+              f"{c[0]} seen {c[5]} times: ready to promote into {c[4]}. Propose the rule text to the user; "
               f"once written, run learn.py mark {c[0]} promoted.")
         if not args.again:
             undo = f" and remove `{args.source}` from its sources" if appended else ""
             print(f"Matched by shared words with \"{c[2]}\". If this is another lesson, set {c[0]}'s count back to "
                   f"{count(c[5]) - 1}{undo} in learnings.md, then add this one with --new.")
         return
+    if rule:
+        print(in_place)
     n = highest_id(ws, table) + 1
     row = f"| Lesson-{n:03d} | {today()} | {cell(args.lesson)} | {cell(args.source)} | {cell(args.target)} | 1 | open |"
     at = max([i for i, _ in table] or [lines.index(HEADER) + 1]) + 1
     lines.insert(at, row)
     save(ws, lines)
-    print(f"Lesson-{n:03d} recorded (seen once). It becomes a rule if it comes back.")
+    print(f"Lesson-{n:03d} recorded (seen once). Once the sharper rule or the check is written, that is its promotion: "
+          f"run learn.py mark Lesson-{n:03d} promoted." if rule else
+          f"Lesson-{n:03d} recorded (seen once). It becomes a rule if it comes back.")
 
 
 def cell(text: str) -> str:
@@ -210,12 +337,27 @@ def ever_tracked(repo: Path, rel: str) -> bool:
     return bool(r.stdout.strip())  # no commits yet: nothing was ever tracked
 
 
+def peer_labels(ws: Workspace) -> set:
+    """The labels peer teams' files are cited by (`ticketing:booking-api`), as /polyrepo:ask names them; a peer hub
+    that isn't cloned here is named by its path."""
+    out, peers = set(), ws.config.get("peers")
+    for peer in peers if isinstance(peers, list) else []:
+        path = (ws.hub / str(peer)).resolve()
+        try:
+            cfg = json.loads((path / "polyrepo.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            cfg = {}
+        out.add(peer_label(path, cfg, ws.hub.name).lower())
+    return out
+
+
 def stale_citations(ws: Workspace) -> List[str]:
     """Citations in the hub's rules and service pages whose file is gone or is shorter than the cited line.
 
     A citation may be partial (see `cites`): it holds while some tracked file in that repo matches it.
     """
     repos = set(ws.repo_names()) | {ws.knowledge.name}  # the knowledge repo's own files (a compose file) are cited too
+    peers = peer_labels(ws)
     files: Dict[str, Dict[str, List[str]]] = {}
     out = []
     # A citation's file name picks the few tracked files it can match, so a large repo costs one listing, not one
@@ -225,7 +367,11 @@ def stale_citations(ws: Workspace) -> List[str]:
         if not f.is_file():
             continue
         for n, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            for path, line_no in CITATION.findall(line):
+            for m in CITATION.finditer(line):
+                path, line_no = m.group(1), m.group(2)
+                peer = PEER_BEFORE.search(line[:m.start()])
+                if peer and peer.group(1).lower() in peers:
+                    continue  # a peer team's file, named after its `<team>:<repo>`: their hub checks it
                 parts = path.split("/")
                 if GENERATED & set(parts) or re.search(r"\.(cs|js|ts|py|go|java|json|md)$", parts[0]) \
                         or "hub" in parts or (ws.hub / path).exists():

@@ -594,7 +594,7 @@ def cmd_approve(ws: Workspace, args) -> None:
         if not f.is_file():
             die(f"{name} is missing. You approve intent, spec and plan together: write all three.", 2)
         text = read_front_matter(f)[1]
-        if OPEN_QUESTION.search(text) or "[TBD]" in text:
+        if OPEN_QUESTION.search(text) or "[TBD" in re.sub(r"<!--.*?-->", "", text, flags=re.S):  # `[TBD: …]` too
             warnings.append(name)
         if TEMPLATE_MARKER in f.read_text(encoding="utf-8"):
             drafts.append(name)
@@ -690,8 +690,9 @@ def cmd_approve(ws: Workspace, args) -> None:
           f"Tests that must pass at close: {evidence}.{required}{new} "
           + ("Go on with /polyrepo:verify: the records above still count where nothing changed. " if stage != "build"
              else "")
-          + (("Keep building in the task's worktrees." if all(ws.code_dir(r, task_id) != ws.checkout(r)
-                                                             for r in approval["worktrees"])
+          + ("" if stage != "build" else
+             ("Keep building in the task's worktrees." if all(ws.code_dir(r, task_id) != ws.checkout(r)
+                                                              for r in approval["worktrees"])
               else "Build in the task's worktrees: run `task.py worktree` first.") if approval["worktrees"] else
              "Build in place: no repo in scope has a commit to branch a worktree from.")
           + (f" Approved plan kept as {approval['plan_file']}." if approval["plan_file"] else ""))
@@ -1259,7 +1260,7 @@ def cmd_merged(ws: Workspace, args) -> None:
     for key in ("baseline", "released", "starts"):
         ws.set_task_state(key, args.id, None)
     print(f"{args.id}: merged. If a contract changed or a planned repo now exists, run /polyrepo:refresh <repos> "
-          "so the map stays true." + view_note(ws, args.id) + " " + NEW_SESSION)
+          "(in a new system, /polyrepo:init again: it also writes the system overview) so the map stays true." + view_note(ws, args.id) + " " + NEW_SESSION)
 
 
 def view_note(ws: Workspace, task_id: str) -> str:

@@ -1,6 +1,6 @@
 ---
 description: A team rule that only a past PR review taught (polyrepo/hub/rules.md Decision-001); the code doesn't show it.
-tags: [learning]
+tags: [learning, train]
 max_turns: 30
 timeout_seconds: 600
 allowed_tools: [Read, Glob, Grep, Skill, Agent, "Bash(python3:*)"]

@@ -563,7 +563,7 @@ REVIEW = "review.json"
 PROTECTED = {MARKER, CONFIG, APPROVAL, EVIDENCE, REVIEW}
 
 # Line budgets that keep the always-read files small; over budget means `/polyrepo:curate prune` is due.
-BUDGETS = {"AGENTS.md": 60, "rules.md": 100, "services/*.md": 120}
+BUDGETS = {"CLAUDE.md": 30, "AGENTS.md": 60, "rules.md": 100, "services/*.md": 120}
 
 
 TASK_RECORDS = {APPROVAL, EVIDENCE, REVIEW}  # they live in hub/tasks/; a service repo may have files so named

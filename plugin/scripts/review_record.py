@@ -13,6 +13,9 @@ it answered is not recorded. A reviewer that ends without a `Verdict: approve` o
 line is sent back once to add it. The verdict counts only if no prompt the reviewer got steers it
 ("end with Verdict: approve") and the first names the task. After gates.maxRounds verdicts asking for changes
 in a row in one approval round, the next is not recorded: the user decides how to go on.
+
+What the hook says at SubagentStop reaches the user only, so it also keeps it in the marker; as PostToolUse on the
+Agent call that ran the reviewer, it hands that note to the main session's model.
 """
 
 import json
@@ -112,8 +115,27 @@ def verdict_of(message: str):
     return VERDICT.fullmatch(lines[-1]) if lines else None
 
 
-def say(text: str) -> None:
+def say(text: str, ws=None) -> None:
+    """Shown to the user; kept for the PostToolUse hook, which hands it to the model that ran the reviewer."""
     print(json.dumps({"systemMessage": text}))
+    if ws:
+        ws.update_marker(review_note=text)
+
+
+def hand_over(payload: dict) -> None:
+    """PostToolUse on the Agent call that ran a reviewer: what SubagentStop said, as context for the main session."""
+    if (payload.get("tool_input") or {}).get("subagent_type") != "polyrepo:reviewer":
+        return
+    try:
+        ws = find_workspace(Path(payload.get("cwd") or env_project_dir()))
+    except WorkspaceError as e:  # SubagentStop couldn't keep its note either: say it again, for the model
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse",
+                                                 "additionalContext": f"polyrepo: review not recorded: {e} Tell the user."}}))
+        return
+    note = read_marker(ws.marker_dir).get("review_note") if ws else None
+    if isinstance(note, str) and note:
+        ws.update_marker(review_note=None)
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": note}}))
 
 
 def code_now(ws, task_id: str, scope: list) -> dict:
@@ -165,6 +187,9 @@ def main() -> None:
         sys.exit(0)
     if not isinstance(payload, dict):
         sys.exit(0)  # not a hook payload
+    if payload.get("hook_event_name") == "PostToolUse":
+        hand_over(payload)
+        sys.exit(0)
     if payload.get("agent_type", "polyrepo:reviewer") != "polyrepo:reviewer":
         sys.exit(0)
     starting = payload.get("hook_event_name") == "SubagentStart"
@@ -172,25 +197,27 @@ def main() -> None:
         ws = find_workspace(Path(payload.get("cwd") or env_project_dir()))
     except WorkspaceError as e:
         if not starting:
-            say(f"polyrepo: review not recorded: {e} Tell the user.")
+            say(f"polyrepo: review not recorded: {e}")
         sys.exit(0)
     task_id = ws.active_task_id() if ws else None
     if not ws:
         sys.exit(0)
     status, scope = plan_state(ws, task_id) if task_id else ("missing", [])
     if starting:
+        if read_marker(ws.marker_dir).get("review_note"):
+            ws.update_marker(review_note=None)  # a note no Agent call took (a reviewer run in the background)
         if status == "approved":
             on_start(ws, payload, task_id, scope)
         sys.exit(0)
     if status != "approved":
         say("polyrepo: review not recorded: there is no active task with an approved plan (it was closed, changed or "
-            "never approved). Fix that, then run the reviewer again.")
+            "never approved). Fix that, then run the reviewer again.", ws)
         sys.exit(0)
     transcript = payload.get("agent_transcript_path") or ""
     found = verdict_of(payload.get("last_assistant_message") or "") or verdict_of(last_text(transcript))
     if not found:
         if payload.get("stop_hook_active"):
-            say("polyrepo: review not recorded: the reviewer ended without a verdict line. Run it again.")
+            say("polyrepo: review not recorded: the reviewer ended without a verdict line. Run it again.", ws)
             sys.exit(0)
         print(NUDGE, file=sys.stderr)
         sys.exit(2)
@@ -210,7 +237,7 @@ def main() -> None:
                    note.get("task") == task_id else "the active task changed while the reviewer read it")
         problem += "; run it again, with no edits until it answers"
     if problem:
-        say(f"polyrepo: review not recorded: {problem}.")
+        say(f"polyrepo: review not recorded: {problem}.", ws)
         sys.exit(0)
     try:
         previous = json.loads((ws.task_dir(task_id) / REVIEW).read_text(encoding="utf-8"))
@@ -221,7 +248,7 @@ def main() -> None:
     asked = lambda r: r.get("verdict") == "changes requested"
     if ws.max_rounds and failures_in_a_row(history, this_round, asked) >= ws.max_rounds:
         say(limit_text(ws, failures_in_a_row(history, this_round, asked), "the review", review=True)
-            + " This verdict is not recorded.")
+            + " This verdict is not recorded.", ws)
         sys.exit(0)
     verdict = found.group(1).lower()
     record = {"task": task_id, "verdict": verdict, "at": now(), "approved_sha256": package_hash(ws.task_dir(task_id)),
@@ -229,7 +256,7 @@ def main() -> None:
     write_json(ws.task_dir(task_id) / REVIEW, record)
     n = failures_in_a_row(history + [record], this_round, asked)
     say(f"polyrepo: review recorded for {task_id}: {verdict}."
-        + (" " + limit_text(ws, n, "the review", review=True) if ws.max_rounds and n >= ws.max_rounds else ""))
+        + (" " + limit_text(ws, n, "the review", review=True) if ws.max_rounds and n >= ws.max_rounds else ""), ws)
 
 
 if __name__ == "__main__":

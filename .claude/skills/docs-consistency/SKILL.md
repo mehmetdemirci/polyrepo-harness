@@ -71,7 +71,7 @@ and AGENTS.md, and propose one line each (the maintainer decides; remove nothing
 - Verify each finding yourself before fixing; an agent's report is a claim.
 - Fix the code or soften the claim (AGENTS.md: every promise has code and a test). Extend an existing test or doc
   section before adding one. A design decision goes into docs/concepts.md › Design choices, a limit into
-  docs/faq.md.
+  docs/faq.md (one of the gate's into docs/gate.md › Limits).
 - Prune duplicates to one place plus links; keep the sentences tests assert (grep tests/ for the phrase first).
 - Regenerate example knowledge repos with the scripts, don't hand-edit them.
 - Rerun `linkcheck.py`, the touched tests, then the full suite and both `claude plugin validate --strict` runs.

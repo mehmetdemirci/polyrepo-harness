@@ -8,7 +8,7 @@ a PR review asks for changes (the agent may also run `task.py reopen` when the u
 The hook sees the prompt exactly as the user typed it, before the model does, so
 an approval can't come from the model's own output. It runs `task.py approve`
 (which writes approval.json, bound to the current plan text) and tells Claude the
-result. If approval is refused (a missing file, no criteria or an unreadable one, a Proof that doesn't name every AC-n, no scope, an unknown repo, no test command, a missing required extension),
+result. If approval is refused (a missing file, no criteria or an unreadable one, a Proof that doesn't name every AC-n, no scope, an unknown repo, another team's or one not cloned here, no test command, a missing required extension, no active task or a closed one),
 nothing is recorded; both the user and Claude see why. Open questions, [TBD] and
 template text left in the files are shown as warnings after approval. Any other prompt passes through untouched.
 
@@ -59,7 +59,7 @@ def main() -> None:
     if cmd == "approve":
         args = base + ["approve", "--by", "user"] + (["--repos", rest.replace(" ", ",")] if rest else [])
         ok = ("The user approved: {out} Recorded in approval.json, bound to the current intent, spec and plan. "
-              "Proceed with Build in the scoped repos only.")
+              "Go on with the stage it names, in the scoped repos only.")
     elif cmd == "reopen":
         words = rest.split(None, 1)
         if words and ID_LIKE.match(words[0]):  # the task the user named, or none: never another one
@@ -91,7 +91,7 @@ def main() -> None:
     r = subprocess.run(args, capture_output=True, text=True)
     if r.returncode != 0:
         reason = (r.stderr or r.stdout).strip() or f"polyrepo: {cmd} refused."
-        say(f"[polyrepo] The user typed /polyrepo:{cmd} but it was REFUSED, nothing changed: {reason} "
+        say(f"[polyrepo] The user typed /polyrepo:{cmd} but it was refused, so nothing changed: {reason} "
             "Tell the user what to fix.", f"{cmd} refused. {reason}")
     else:
         out = r.stdout.strip()

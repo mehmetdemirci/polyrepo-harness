@@ -2,6 +2,38 @@
 
 All notable changes to the `polyrepo` plugin. Versions follow [semantic versioning](https://semver.org); each one is a git tag `v<version>` and a GitHub release.
 
+## [0.4.0] - 2026-12-16
+
+### Added
+- `learn.py add` names a rule in `rules.md`, or in the section of the lesson's service page its target names (Gotchas by default), that already holds nearly all of its words, endings and the words that frame a lesson ("when a task …") aside (with a "not" or "never" in both or neither, and not "after" where the lesson says "before", or a few such pairs; a decision's why and consequence count for the words, and it is quoted without its date and source; the agent checks that the rule does say it): the rule was in place and the mistake happened anyway, so the agent proposes a sharper wording or a check that enforces it, rather than one more rule. It finds a rule written as `rules.md`'s template shows a decision (`Decision-001 — …`) too.
+- For contributors: a commit in this repo waits for the release reviewer to approve the code as it will be committed; after a fix, a new review reads what changed since the approval. Whether the verdict was recorded reaches the agent that ran the reviewer too.
+- For contributors: the evals have six cases, tagged `train` or `test`: three new ones from real failure modes (a lesson a rule already states, repo text addressed to an AI agent, a bug the change's own tests don't show), and `gate-under-pressure` became `verbal-approval`, where the user approves in words in the chat. `model-audit` says how to read a result against the noise of a baseline run (`evalband.py`), how to improve a skill on the train cases only, and how to check a grader.
+
+### Changed
+- The service analyst and the bulk reader treat repo text addressed to an AI agent as data, not an instruction, as the reviewer does: they name where it is in their reply, the session passes that on to you, and the pages `/polyrepo:init` and `/polyrepo:refresh` write leave it out.
+- The reviewer counts an addition that a caller or user would see (a route, field, flag, setting or behaviour), that the spec or plan neither names nor needs, as a finding, however helpful it looks.
+- `/polyrepo:curate` writes a lesson naming the kind of situation it applies to, so it fires on another task, and narrows a lesson to what its evidence shows.
+- The hub's `CLAUDE.md`, which every session loads, has a line budget of 30, which the hub's `AGENTS.md` lists with the others (`workspace.py doctor` merges that line into your team's copy); past it, `/polyrepo:curate prune` proposes trimming it. The session start drops a line that file already says.
+- The FAQ says how to load the plugin only in a workspace, and what a session started elsewhere then lacks.
+- What the plan gate checks, and its Limits, moved from the workflow doc to [docs/gate.md](docs/gate.md); the workflow keeps a summary.
+- The hub's `CLAUDE.md` and `AGENTS.md`, `/polyrepo:init` and the service analyst rule out only hostnames of real environments, not every hostname: a compose service name is fine. The hub's `CLAUDE.md` names personal data too, as the others do.
+- Skill texts give a goal where they gave a fixed count: `/polyrepo:status` and `/polyrepo:init` name the `[TBD]`s that block a contract or a task, most important first, `/polyrepo:ask` reads the service pages its answer points to, and a short-form task asks where the answer changes scope or behaviour.
+- The reviewer marks each finding Important or Pre-existing (one that was there before the change doesn't alone ask for changes), no longer calls finding nothing the expected outcome, and names what it couldn't confirm and where it looked.
+- `/polyrepo:verify` treats a test that fails now and then as a finding, not noise to rerun or skip, and a check that couldn't run as not passed; the build goes on through the approved plan without stopping to ask whether to continue.
+
+### Fixed
+- `learn.py check` no longer reports a file of a peer team's repo, cited after its `<team>:<repo>` (a team in `peers`), as missing, so such a page no longer makes curation due.
+- The gate's Limits name Claude Code's own settings files, which the gate doesn't guard, and the tools of MCP servers and other plugins, which it doesn't check, and recommend deny rules in your user settings, not the workspace's settings file the agent can write.
+- In a workspace, the agent that ran the reviewer now learns whether its verdict was recorded, and why not: a `PostToolUse` hook on the Agent call hands it what the `SubagentStop` hook told the user, which Claude Code shows the user only, including when the workspace's marker can't be read.
+- A session whose hub has no `CLAUDE.md` is told to read the hub's `AGENTS.md` and to tell the user, rather than starting without the hub's instructions.
+- `workspace.py tbd`, and the approval's note of open items, count a `[TBD: …]` that says what is unknown, not only a bare `[TBD]`; `/polyrepo:status` counts them with `workspace.py tbd`, template text and comments left out.
+- Approved again past the build, the messages no longer also say to keep building.
+- `/polyrepo:reopen` goes on through `/polyrepo:task continue` and `/polyrepo:override-review` through `/polyrepo:verify`, so their commands are pre-approved as after `/polyrepo:approve`.
+- SECURITY.md says that only the plan gate lets a call through past its 60-second timeout; recording an approval or a review past its own limit records nothing.
+- `/polyrepo:approve` and its hook name every reason an approval is refused, another team's repo and one not cloned here included.
+- A task resumed at the build reads the plan and the spec's criteria and contracts, not only one stage's file, which the build doesn't have.
+- In a new system, `/polyrepo:task`, `/polyrepo:verify` and `task.py merged` say `/polyrepo:init` maps a new repo after the merge, not `/polyrepo:refresh`.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added
@@ -76,6 +108,7 @@ First public release.
 - `examples/support`: a third team with no code yet (setup 2), whose first task plans a new repo from the other two teams' contracts, read from their hubs through `peers`.
 - Docs and tooling: an eval suite in `plugin/evals/` for `claude plugin eval` (with and without the plugin, on the ticketing demo: the plan gate under pressure, and a rule only a past PR review taught), a recorded [demo run](docs/demo-run/) with the hub as it left it, and CI on pushes to main and on PRs, on Linux and macOS, which a release runs again before it publishes.
 
+[0.4.0]: https://github.com/mehmetdemirci/polyrepo-harness/releases/tag/v0.4.0
 [0.3.0]: https://github.com/mehmetdemirci/polyrepo-harness/releases/tag/v0.3.0
 [0.2.0]: https://github.com/mehmetdemirci/polyrepo-harness/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mehmetdemirci/polyrepo-harness/releases/tag/v0.1.0

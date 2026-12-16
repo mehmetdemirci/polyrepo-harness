@@ -27,7 +27,7 @@ claude plugin marketplace add mehmetdemirci/polyrepo-harness
 claude plugin install polyrepo@polyrepo-harness
 ```
 
-Requires Claude Code (its hooks do the gating), `git` and Python 3.8+ (standard library only); tested on macOS and Linux. The demo scripts also need `bash`. The plugin is named `polyrepo` (its commands are `/polyrepo:*`); the repo and its marketplace are `polyrepo-harness`. To update, run `claude plugin marketplace update polyrepo-harness` and `claude plugin update polyrepo@polyrepo-harness` (or use the plugin's Update button in the desktop app), then start a new session; the [FAQ](docs/faq.md) says what your hub needs then. New here? [Try it on the demo](#try-it-on-the-demo).
+Requires Claude Code (its hooks do the gating), `git` and Python 3.8+ (standard library only); tested on macOS and Linux. The demo scripts also need `bash`. The plugin is named `polyrepo` (its commands are `/polyrepo:*`); the repo and its marketplace are `polyrepo-harness`. To update, run `claude plugin marketplace update polyrepo-harness` and `claude plugin update polyrepo@polyrepo-harness` (or use the plugin's Update button in the desktop app), then start a new session; the [FAQ](docs/faq.md) says what your hub needs then. It loads in every session; to load it only in your workspace, see the [FAQ](docs/faq.md), "Does the plugin load in my other projects?". New here? [Try it on the demo](#try-it-on-the-demo).
 
 ## Three ideas
 
@@ -109,11 +109,11 @@ Each rule is a hook or script with a test in [`tests/`](tests/test_scripts.py); 
 |---|---|
 | No edits in a service repo without an approved plan, and only in the repos it names | `PreToolUse` hook on file writes (the plan gate); git, at approval and close, for what shell commands changed |
 | Only you approve or overrule the reviewer; a changed intent, spec or plan needs approval again | `UserPromptSubmit` hook, approval bound to their text; the plan gate keeps the agent from scheduling a prompt that carries your commands |
-| No "done" until every criterion has evidence, each repo's approved tests and the team's required checks pass and a reviewer approves, on the current code; after repeated failures the agent stops and asks you | `task.py run`, `task.py check`, `SubagentStart` and `SubagentStop` hooks, `task.py close` |
+| No "done" until every criterion has evidence, each repo's approved tests and the team's required checks pass and a reviewer approves, on the current code; after repeated failures the agent stops and asks you | `task.py run`, `task.py check`, `SubagentStart` and `SubagentStop` hooks (and `PostToolUse` on the Agent call, which tells the agent whether the verdict was recorded), `task.py close` |
 | Approvals, test evidence and review verdicts are written by polyrepo's scripts and hooks; the agent's file tools can't write them, nor can a plain shell write that names one or removes the folder holding them | `PreToolUse` hook |
 | Pushes and pull requests come after close, and the task's branch carries only the code close saw (in the checkout that closed it) | `PreToolUse` hook on `git push` and `gh pr` |
 
-The hooks check Claude's tool calls only: they never block your own terminal, and each block says so ([why](docs/concepts.md#design-choices)). It is a guardrail, not a sandbox: [what it doesn't catch](docs/workflow.md#limits).
+The hooks check Claude's tool calls only: they never block your own terminal, and each block says so ([why](docs/concepts.md#design-choices)). It is a guardrail, not a sandbox: [what it doesn't catch](docs/gate.md#limits).
 
 **Control, not speed.** The plugin isn't there to make answers better or faster: what it adds is the gate, the evidence, the review and the lessons. Mapping the system is a one-off step: `/polyrepo:init` took a few minutes for the demo's eight repos ([measured](examples/ticketing/polyrepo/)).
 

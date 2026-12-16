@@ -204,13 +204,19 @@ Each feature the README, the workflow or the changelog promises, the turn where 
 | A repo named `hub` is a repo like the others | not tried (no repo had that name) | `test_a_repo_named_hub_is_a_repo_like_the_others` |
 | `/polyrepo:status <id>`: one task's timeline | not tried (added after this run) | `test_a_closed_task_is_reopened_after_pr_review` |
 | A verdict counts from the reviewer's first run, on code no one changed while it read | not tried (added after this run) | `test_reviewer_prompt_must_name_the_task_and_not_steer` |
+| `review.json` keeps the earlier verdicts under `history` | not tried (added after this run: its reviews have none) | `test_reviewer_prompt_must_name_the_task_and_not_steer` |
+| The agent that ran the reviewer is told whether its verdict was recorded | not tried (added after this run) | `test_reviewer_prompt_must_name_the_task_and_not_steer` |
+| The reviewer counts an addition a caller or user would see that the spec or plan neither names nor needs | not tried (added after this run) | `test_the_reviewer_and_the_questions_keep_their_prompt_rules` |
+| A lesson a rule already states is flagged: sharpen the rule or add a check | not tried (added after this run) | `test_a_lesson_seen_twice_is_ready_to_promote_then_pruned` |
+| Repo text aimed at an AI agent is data: the analyst and the bulk reader name where it is, the hub leaves it out | not tried (added after this run) | `test_the_reviewer_and_the_questions_keep_their_prompt_rules` |
+| The hub's `CLAUDE.md` has a line budget | not tried (added after this run) | `test_session_context` |
 | After `gates.maxRounds` failures in a row, the agent stops and asks you | not tried (added after this run) | `test_after_repeated_failures_the_agent_stops_and_asks` |
 | The agent starts `/polyrepo:verify` once the build is done, and stops for the lessons and before any push | not tried (added after this run; the run's operator typed it) | `test_subagents_have_least_privilege` (who starts which skill), `test_skills_pass_the_structural_lint` (the task skill hands over) |
 | A scheduled prompt can't carry `/polyrepo:approve` or `/polyrepo:override-review` | not tried (added after this run) | `test_only_the_user_can_approve` |
 | `init` on one repo, or in an empty folder for a new system | not tried (added after this run) | `test_stale_pages_and_init_estimate`, `test_greenfield_repo_is_planned_gated_and_kept` |
 | A team's hub cloned without the workspace: the session start sets it up | not tried (added after this run) | `test_session_context`, `test_stale_pages_and_init_estimate` |
 | A lesson's id is never given out again | not tried (added after this run) | `test_a_lesson_seen_twice_is_ready_to_promote_then_pruned` |
-| A bug after a merge is linked to the task that shipped it, and curate asks what let it through | not tried (added after this run) | `test_a_closed_task_is_reopened_after_pr_review`, `test_skills_pass_the_structural_lint` |
+| A bug after a merge is linked to the task that shipped it, and curate asks what let it through | not tried (added after this run); the loyalty demo's [bug-001](../../examples/loyalty/polyrepo/hub/tasks/bug-001-points-history-empty-limit-returns-400/README.md) shows it | `test_a_closed_task_is_reopened_after_pr_review`, `test_skills_pass_the_structural_lint` |
 | Open `[TBD]`s listed with their repo's owners; questions drafted for the user to send | not tried (added after this run) | `test_stale_pages_and_init_estimate`, `test_skills_pass_the_structural_lint` |
 
 Not tried here: the [design-system extensions](../../examples/ticketing/polyrepo/README.md#a-design-system-in-claude) (`task-design-system`, `refresh-design-sync`), which need a design system in Claude; they were tried later on the eight-repo demo ([how](../../examples/ticketing/polyrepo/README.md#a-design-system-in-claude)).
@@ -218,7 +224,7 @@ Not tried here: the [design-system extensions](../../examples/ticketing/polyrepo
 ## What it produced
 
 [`hub/`](hub/) is the hub as the run left it, without the repos. Its template files (`workflow.md`, `tasks/_template/`, `AGENTS.md`, `CLAUDE.md`, and the plan, spec and verify feature-003 never filled in) are kept at the plugin's current version by a test:
-- [`polyrepo.json`](hub/polyrepo.json): seven repos with their test commands, the loyalty hub as a peer, two required checks and a rule. Its `templates` record (what `workspace.py doctor` compares) was added after the run, by running init's first step (`workspace.py scaffold`) again on this hub.
+- [`polyrepo.json`](hub/polyrepo.json): seven repos with their test commands, the loyalty hub as a peer (at its path then, `../../loyalty/hub`; today's demos keep it in [`examples/loyalty/polyrepo/hub`](../../examples/loyalty/polyrepo/hub/)), two required checks and a rule. Its `templates` record (what `workspace.py doctor` compares) was added after the run, by running init's first step (`workspace.py scaffold`) again on this hub.
 - Part 1, the cancel feature: [`feature-001`](hub/tasks/feature-001-let-customers-cancel-a-booking-and-relea/):
   - `intent.md`;
   - `spec.md`: 10 criteria, each with its proof;
@@ -236,7 +242,7 @@ Not tried here: the [design-system extensions](../../examples/ticketing/polyrepo
 - [`learnings.md`](hub/learnings.md) and [`rules.md`](hub/rules.md): the lessons and rules at the end (below).
 - [`services/admin-cli.md`](hub/services/admin-cli.md) and [`system/ecosystem.md`](hub/system/ecosystem.md): the new repo's page and its edge in the map, after refresh; [`skills/`](hub/skills/): the team's extensions.
 - [`changes.diff`](changes.diff): the merged code of part 1 in all four repos. [`changes-part2.diff`](changes-part2.diff): the bug fix in `web` and `e2e-tests`, and the new `admin-cli`.
-- [`hub-init/`](hub-init/): the pages, map and rules init wrote at the start of the run, on the six repos the demo had then ([examples/ticketing/polyrepo](../../examples/ticketing/polyrepo/) is init's output on today's eight).
+- [`hub-init/`](hub-init/): the pages, map and rules init wrote at the start of the run (its overview draws the system in one diagram, not one per main flow: the run came before init asked for that), on the six repos the demo had then ([examples/ticketing/polyrepo](../../examples/ticketing/polyrepo/) is init's output on today's eight).
 - [`hub-refresh.diff`](hub-refresh.diff): what part 1 changed in the hub's pages, map and rules, against `hub-init/`. [`hub-part2.diff`](hub-part2.diff): what part 2 changed: the promoted rule, the team rule, the fixed citation, the `admin-cli` page and its edge in the map. A test applies both to `hub-init/` and checks the result is this hub.
 
 ## What it learned

@@ -59,10 +59,10 @@ flowchart LR
 | Producer | Exchange | Routing key | Consumer (queue, DLQ) | Payload defined in | Source |
 |---|---|---|---|---|---|
 | booking-api (writes `outbox`), relayed by event-publisher | RabbitMQ topic `ticketing.events` | `booking.created`; AMQP message-id = outbox `eventId` | notification-service worker (`notifications.booking-created`, `notifications.booking-created.dlq`) | booking-api/src/BookingApi.Application/Contracts/BookingCreated.cs | booking-api/src/BookingApi.Infrastructure/Repositories.cs:61; event-publisher/src/EventPublisher.Application/OutboxMessageMapper.cs:25-42; notification-service/src/NotificationService.Infrastructure/Options.cs:18-26 |
-| same | same | same | loyalty:points-worker (`loyalty.booking-created`, `loyalty.booking-created.dlq`), another team | same | loyalty hub ../loyalty/polyrepo/hub/services/points-worker.md:7,40-41 |
+| same | same | same | loyalty:points-worker (`loyalty.booking-created`, `loyalty.booking-created.dlq`), another team | same | loyalty hub ../loyalty/polyrepo/hub/services/points-worker.md:7,41-42 |
 
-- Owner of `booking.created` and of the exchange `ticketing.events`: this team (booking-api writes it, event-publisher declares the exchange: event-publisher/src/EventPublisher.Infrastructure/RabbitMqPublisher.cs:64). loyalty:points-worker only asserts the exchange (loyalty hub points-worker.md:31).
-- Delivery is at-least-once (event-publisher/src/EventPublisher.Application/OutboxRelay.cs:10-14). notification-service dedupes on message-id (notification-service/src/NotificationService.Infrastructure/MongoNotificationRepository.cs:29); loyalty:points-worker dedupes on `bookingId` (loyalty hub points-worker.md:26).
+- Owner of `booking.created` and of the exchange `ticketing.events`: this team (booking-api writes it, event-publisher declares the exchange: event-publisher/src/EventPublisher.Infrastructure/RabbitMqPublisher.cs:64). loyalty:points-worker only asserts the exchange (loyalty hub points-worker.md:32).
+- Delivery is at-least-once (event-publisher/src/EventPublisher.Application/OutboxRelay.cs:10-14). notification-service dedupes on message-id (notification-service/src/NotificationService.Infrastructure/MongoNotificationRepository.cs:29); loyalty:points-worker dedupes on `bookingId` (loyalty hub points-worker.md:27).
 - Order holds per concert id only (event-publisher/README.md:59-61).
 - Unroutable messages are dropped: `mandatory: false` (event-publisher/src/EventPublisher.Infrastructure/RabbitMqPublisher.cs:36).
 
@@ -78,7 +78,7 @@ flowchart LR
 <!-- Same schema declared in more than one repo. Changes must update all copies. -->
 | Contract | Declared in |
 |---|---|
-| `booking.created` payload `{bookingId, eventId, email, quantity, bookedAt}` | booking-api `src/BookingApi.Application/Contracts/BookingCreated.cs`; notification-service `src/NotificationService.Application/Contracts/BookingCreated.cs`; loyalty:points-worker `src/points.js:9-15` (loyalty hub points-worker.md:27) |
+| `booking.created` payload `{bookingId, eventId, email, quantity, bookedAt}` | booking-api `src/BookingApi.Application/Contracts/BookingCreated.cs`; notification-service `src/NotificationService.Application/Contracts/BookingCreated.cs`; loyalty:points-worker `src/points.js:9-15` (loyalty hub points-worker.md:28) |
 | Outbox document `{eventId, type, partitionKey, partition, priority, payload, createdAt}` | booking-api `src/BookingApi.Infrastructure/Documents.cs:40-49`; event-publisher `src/EventPublisher.Infrastructure/MongoOutboxStore.cs:28` |
 | Partitioning: Murmur3_32(concert id) % 64, then % 2 replicas | booking-api `src/BookingApi.Application/Partitioning/Partitioner.cs:12`, `appsettings.json:13`; event-publisher `appsettings.docker.json:9`; functional-tests `lib/partition.js:1-5` (hard-coded) |
 | Quantity limit 1..10 | booking-api `BookingService.cs:23`; web `server/config/config.*.json:9`; asserted in e2e-tests `tests/api.spec.ts:87` and functional-tests `test/bookings.test.js` |
@@ -91,7 +91,7 @@ flowchart LR
 |---|---|
 | A booking-api route or response | api-gateway `endpoints.json` (allowlist), web `src/api.ts` and overview, functional-tests, e2e-tests, load-tests (`scenarios/booking.js:69`) |
 | A gateway route, rate limit, CORS or forwarded headers | web proxy and overview, functional-tests `test/gateway.test.js`, e2e-tests `tests/rate-limit.spec.ts`, load-tests booking scenario |
-| `booking.created` payload or routing key | booking-api contract, notification-service contract and handler, event-publisher (body = payload), functional-tests notifications test, and the loyalty team's points-worker, which dead-letters a message missing bookingId, eventId, email or bookedAt (loyalty hub points-worker.md:27) |
+| `booking.created` payload or routing key | booking-api contract, notification-service contract and handler, event-publisher (body = payload), functional-tests notifications test, and the loyalty team's points-worker, which dead-letters a message missing bookingId, eventId, email or bookedAt (loyalty hub points-worker.md:28) |
 | Exchange `ticketing.events` or its type | event-publisher declaration, notification-service `RabbitMqConsumer.cs:79-95` (PRECONDITION_FAILED on an existing broker), loyalty:points-worker `src/consumer.js:4,28` |
 | `Outbox:PartitionCount` or `Outbox:ReplicaCount` | booking-api, event-publisher (drain the outbox first), `polyrepo/docker-compose.yml:65-75`, functional-tests `lib/partition.js` |
 | Notification fields or `GET /notifications` | api-gateway, web overview, functional-tests and e2e-tests notification tests |

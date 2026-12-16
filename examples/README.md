@@ -28,4 +28,4 @@ The same ticketing hub after two features, a bug fix and a dropped task, in [`do
 | A team rule and required checks | the `no-magic-strings` block in `rules.md`; `extensions` in [`polyrepo.json`](../docs/demo-run/hub/polyrepo.json) |
 | The map refreshed after a merge | [`hub-refresh.diff`](../docs/demo-run/hub-refresh.diff), [`hub-part2.diff`](../docs/demo-run/hub-part2.diff): what each part of the run changed, starting from the hub init wrote |
 
-Every promise, with the turn where the run tried it and the test that keeps it true: [the promise table](../docs/demo-run/README.md#every-promise-and-where-it-was-tried).
+Every promise, with the turn where the run tried it and the test that keeps it true: [the promise table](../docs/demo-run/README.md#every-promise-and-where-it-was-tried). A few have no example yet, only their test: default owners from CODEOWNERS in `workspace.py tbd`, a `[TBD]` settled by an owner's reply, a `Decision-NNN` rule and a lesson that names it as already in place, an `/polyrepo:override-review` record, a review history with an earlier verdict, and a team-edited hub file that `workspace.py doctor` merges.

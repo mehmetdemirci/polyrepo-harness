@@ -28,7 +28,7 @@ and, in a new session, start the first task:
 
 ## The knowledge repo
 
-[`polyrepo/`](polyrepo/) is that knowledge repo after the first task's plan, before approval: what init wrote, the peers line, and what the task wrote. The task files are one run's output (Sonnet 5.5, 2026-12-07), unedited but for the owner line.
+[`polyrepo/`](polyrepo/) is that knowledge repo after the first task's plan, before approval (one run's output as it came: its spec names the peers' routes it reads in words, without the `query.py route` output the spec template asks for): what init wrote, the peers line, and what the task wrote. The task files are one run's output (Sonnet 5.5, 2026-12-07), unedited but for the owner line. The planned page's comment names `/polyrepo:refresh`, as the task skill then said for every system; a new system runs `/polyrepo:init` again, as below.
 
 | File | What it is |
 |---|---|

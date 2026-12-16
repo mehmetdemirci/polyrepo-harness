@@ -23,8 +23,8 @@ Never read the whole hub or scan every repo "just in case".
 - **No guessing.** A question whose answer changes scope, a contract or behaviour is asked, not assumed. Unknowns are written as `[TBD]`.
 - **Plan and code change together.** If the implementation departs from `plan.md`, update the plan in the same change and get it re-approved.
 - **Done means the goal is met.** Each acceptance criterion with evidence, each repo's approved tests and the team's required checks passing, recorded by `task.py run` and `task.py check`, an independent review; `task.py close` checks them all.
-- **Every fact has a source.** Hub notes cite `repo/path:line` (a service page cites paths inside its repo). Never write secrets, hostnames, tokens or personal data.
+- **Every fact has a source.** Hub notes cite `repo/path:line` (a service page cites paths inside its repo). Never write secrets, hostnames of real environments (a compose service name is fine), tokens or personal data.
 - **Contracts are cross-repo.** Before changing an HTTP route, event schema, queue or shared collection, check `system/ecosystem.md` for every producer and consumer.
 
 ## Budget
-This file at most 60 lines, `rules.md` at most 100, each service page at most 120. When a file outgrows its budget, `/polyrepo:curate prune` trims it; git keeps the history.
+This file at most 60 lines, `CLAUDE.md` at most 30, `rules.md` at most 100, each service page at most 120. When a file outgrows its budget, `/polyrepo:curate prune` trims it; git keeps the history.

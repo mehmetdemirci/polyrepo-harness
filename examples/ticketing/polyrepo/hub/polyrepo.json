@@ -63,7 +63,7 @@
     "../../../loyalty/polyrepo/hub"
   ],
   "templates": {
-    "version": "0.3.0",
+    "version": "0.4.0",
     "files": {
       "workflow.md": "7d7acbc17dcacecd",
       "tasks/_template/README.md": "dcd60a6e02429cac",
@@ -71,8 +71,8 @@
       "tasks/_template/plan.md": "abd4f39f6506a12e",
       "tasks/_template/spec.md": "f03335a6ede9ef74",
       "tasks/_template/verify.md": "4af74ebff2a64f9d",
-      "CLAUDE.md": "eb7dd0b60a787af7",
-      "AGENTS.md": "25440d589213b374"
+      "CLAUDE.md": "94909e71788bd5c1",
+      "AGENTS.md": "3f09d528b1155138"
     }
   },
   "extensions": {

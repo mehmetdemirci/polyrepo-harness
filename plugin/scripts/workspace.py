@@ -557,7 +557,7 @@ def tbd(root: Path) -> None:
         text = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), raw, flags=re.S)
         key = ("system", "") if system else ("repo", f.stem)  # a repo named `system` keeps its owners
         for n, line in enumerate(text.splitlines(), 1):
-            if "[TBD]" in line:
+            if "[TBD" in line:  # `[TBD]` or `[TBD: what is unknown]`
                 groups.setdefault(key, []).append(f"  {f.relative_to(ws.hub)}:{n}  {line.strip()}")
     if not groups:
         print("no open [TBD]s")

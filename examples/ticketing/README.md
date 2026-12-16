@@ -90,6 +90,8 @@ Adding a booking cancellation (say `POST /api/bookings/{id}/cancel`) is a typica
 | notification-service | design choice | only if cancellation emits a `booking.cancelled` event that should produce a notification (new binding, payload type and handler in the Worker) |
 | event-publisher | design choice | only if the event set changes in a way the relay cares about, e.g. a new `priority` for urgent types; it relays any outbox `type` without code changes |
 
+The hub records no test command for e2e-tests, functional-tests and load-tests: they need the whole system running. A plan that scopes one is refused at approval until you record the command that proves it, with `workspace.py set-repo <repo> --test "<cmd>"` (start the system first, as the [compose file](polyrepo/docker-compose.yml) does).
+
 ## Answer key
 
 The service repositories deliberately don't document each other: these contracts are only visible in

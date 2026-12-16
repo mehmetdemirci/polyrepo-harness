@@ -23,8 +23,8 @@ It is a guardrail, not a sandbox. These are documented, not bugs, so an ordinary
 - the block on writing into another team's workspace covers file tools only, in a session started in your workspace; their git shows what a shell command changed there
 - the evidence beside a criterion is the agent's, checked by the reviewer
 - a user who turns the hooks off, or edits the plugin, turns the gate off
-- the shell checks read plain commands only; what is outside them, by class, is in [the limits](docs/workflow.md#limits)
-- a hook input the gate can't parse, or a hook that doesn't answer within its 60-second timeout, lets the call through
+- the shell checks read plain commands only, and Claude Code's own settings files and the tools of MCP servers and other plugins aren't checked; each limit, by class, is in [the limits](docs/gate.md#limits)
+- a hook input the gate can't parse, or a plan gate check that doesn't answer within its 60-second timeout, lets the call through (an approval or review past its own limit is not recorded)
 
 More in [the FAQ](docs/faq.md) and [the design choices](docs/concepts.md#design-choices).
 

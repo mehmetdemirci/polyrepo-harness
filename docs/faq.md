@@ -10,20 +10,23 @@ No. Everything lives in the knowledge repo, one more repo in the same folder (`p
 That is setup 1: the monorepo becomes the knowledge repo, the hub goes inside it, and each of its top folders is a unit with its own service page, test command and scope. A task's units share one worktree of it. See [three setups](concepts.md#the-workspace).
 
 **A teammate wants the same setup.**
-They clone the knowledge repo next to their clones of the repos and start Claude in that folder: the session start sets it up itself (`workspace.py scaffold . --repo polyrepo`): their own marker, git-ignored, and links to the team's extensions, whose skills load from the next session. No new analysis. It does so when the knowledge repo is a git repo and every repo in the folder is one the team lists; with other repos there the agent asks first, since setting up would register them and put them under the plan gate. With two knowledge repos in the folder, the agent asks which one; a hub folder without its own `.git` (an unzipped copy) gets only the `/polyrepo:init` hint. Clone, don't copy ([why](workflow.md#limits)).
+They clone the knowledge repo next to their clones of the repos and start Claude in that folder: the session start sets it up itself (`workspace.py scaffold . --repo polyrepo`): their own marker, git-ignored, and links to the team's extensions, whose skills load from the next session. No new analysis. It does so when the knowledge repo is a git repo and every repo in the folder is one the team lists; with other repos there the agent asks first, since setting up would register them and put them under the plan gate. With two knowledge repos in the folder, the agent asks which one; a hub folder without its own `.git` (an unzipped copy) gets only the `/polyrepo:init` hint. Clone, don't copy ([why](gate.md#limits)).
 
 **Where do I start Claude?**
-In the folder that holds all the repos. If you prefer to start inside one repo, add the knowledge repo and the folder where tasks build (`.worktrees`) as extra directories, and let Claude load the hub's instructions:
+In the folder that holds all the repos (and only there, if you turned the plugin on for that folder alone, as "Does the plugin load in my other projects?" below says). If you prefer to start inside one repo, with the plugin on for your user (the default), add the knowledge repo and the folder where tasks build (`.worktrees`) as extra directories, and let Claude load the hub's instructions:
 
 ```bash
 CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1 claude --add-dir ../polyrepo --add-dir ../.worktrees
 ```
 
+**Does the plugin load in my other projects?**
+Installed for your user, the default, yes: in every session its skills' and subagents' descriptions take about a thousand tokens, and its hooks run; outside a workspace the session start at most offers `/polyrepo:init` for a folder of repos, or sets up a teammate's clone. To load it only where you use it, turn it off for your user and on in the folder that holds your repos: `"enabledPlugins": {"polyrepo@polyrepo-harness": false}` in `~/.claude/settings.json`, and the same with `true` in that folder's `.claude/settings.local.json` (a project setting beats a user one, as [Claude Code's settings](https://code.claude.com/docs/en/settings) describe them; `/status` shows which apply). The agent's file tools can write that folder's settings file ([limits](gate.md#limits)), so also deny those writes ([hard isolation](gate.md#hard-isolation)). Claude Code reads project settings from the folder a session starts in, so a session started anywhere else, inside a service repo or the knowledge repo, then runs without the plugin and without the plan gate, though the hub's instructions still say a hook enforces it: always start in the workspace folder.
+
 **Is the plan gate a sandbox?**
-No, a guardrail. The file tools are checked exactly before they write; while the hooks run, approval comes only from your typed command; and git catches what shell commands changed at close (git-ignored files aside); the shell checks read plain commands only. For hard isolation, add Claude Code's sandbox and permission rules: [limits](workflow.md#limits).
+No, a guardrail. The file tools are checked exactly before they write; while the hooks run, approval comes only from your typed command; and git catches what shell commands changed at close (git-ignored files aside); the shell checks read plain commands only, and an MCP server's or another plugin's tool isn't checked at all. For hard isolation, add Claude Code's sandbox and permission rules: [limits](gate.md#limits).
 
 **Can the agent approve its own plan?**
-Not through the gate's own channels. While the hooks run, approval is recorded only from your typed `/polyrepo:approve`, by a hook that reads your prompt before the model does, and the gate blocks the plain ways around it. Without the hooks there is no gate at all. Either way an approval is bound to the task and to the plan text. What the agent can't do, and what stays outside a command-line check: [how approval works](workflow.md#how-approval-works) and [limits](workflow.md#limits).
+Not through the gate's own channels. While the hooks run, approval is recorded only from your typed `/polyrepo:approve`, by a hook that reads your prompt before the model does, and the gate blocks the plain ways around it. Without the hooks there is no gate at all. Either way an approval is bound to the task and to the plan text. What the agent can't do, and what stays outside a command-line check: [records and your approval](gate.md#records-and-your-approval) and [limits](gate.md#limits).
 
 **Does it work for a team? For several teams?**
 Yes: one hub per team, committed and reviewed like code; each person's active task stays local. Teams list each other's hubs as `peers`, which `/polyrepo:ask` searches but never writes, to answer cross-team questions. See [Teams](concepts.md#teams).
@@ -46,7 +49,7 @@ There is no fixed limit. For the demo's eight repos `init` took a few minutes ([
 - **A long test suite.** `/polyrepo:verify` gives each test run the agent's longest shell timeout, 10 minutes. A suite that needs longer needs a faster command as the evidence (`workspace.py set-repo <repo> --test ...`, then approve again); run the full suite in CI.
 
 **A hook didn't answer in time.**
-Type `/polyrepo:approve` again or run the reviewer again; what each hook's limit is and what happens past it: [when the check itself fails](workflow.md#what-the-plan-gate-checks).
+Type `/polyrepo:approve` again or run the reviewer again; what each hook's limit is and what happens past it: [gate.md › What it checks](gate.md#what-it-checks).
 
 **Does it send my code anywhere?**
 polyrepo-harness's scripts make no network calls of their own and write only inside your workspace, apart from a temporary git index for the code fingerprint and, at a template update, temporary copies to merge, in your system's temp folder and deleted right after. `task.py run` executes the test commands you approved, which do whatever those commands do. Claude Code works with your code as it always does.

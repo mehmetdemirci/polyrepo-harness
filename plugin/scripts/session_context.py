@@ -2,7 +2,7 @@
 """SessionStart hook: a few lines of orientation inside a polyrepo workspace.
 
 Plain stdout on exit 0 is added to Claude's context, so this stays short:
-where the hub is, what to read first, and the active task's gate state. The hub's CLAUDE.md is printed only when
+where the hub is and the active task's gate state. The hub's CLAUDE.md is printed only when
 no CLAUDE.md on the session's path loads it already (a session started at the workspace root), never twice.
 Elsewhere, one line when the folder looks like the start of a workspace (init_hint), else nothing.
 """
@@ -39,8 +39,6 @@ def build(start: Path, resumed: bool = False) -> str:
     hub = ws.hub_path
     lines = [
         f"[polyrepo] Workspace at {ws.root} — {ws.counted()}, hub in {hub}/.",
-        f"[polyrepo] {hub}/AGENTS.md routes each task type to the few hub files it needs; "
-        f"the rest of the hub and the other repos are read on demand.",
     ]
     # skills and templates name the hub `hub/`, as the knowledge repo has it
     lines.append(f"[polyrepo] The hub is {hub}/: where a skill or hub file says `hub/`, read `{hub}/`.")
@@ -53,13 +51,16 @@ def build(start: Path, resumed: bool = False) -> str:
         lines.append(f"[polyrepo] No CLAUDE.md on this session's path loads the hub's, so here is {hub}/CLAUDE.md:\n"
                      f"{text}" if len(text) <= HUB_TEXT_LIMIT else
                      f"[polyrepo] No CLAUDE.md on this session's path loads the hub's: read {hub}/CLAUDE.md first.")
+    elif not hub_claude.exists():
+        lines.append(f"[polyrepo] The hub has no CLAUDE.md: read {hub}/AGENTS.md first, and tell the user, who can "
+                     "restore it from the knowledge repo's git history.")
     task_id = ws.active_task_id()
     if task_id and ws.task_dir(task_id).is_dir():
         fm, _ = read_front_matter(ws.task_dir(task_id) / "README.md")
         status, repos = plan_state(ws, task_id)
         scope = ", ".join(repos) if repos else "not scoped"
         lines.append(f"[polyrepo] Active task {task_id} (stage: {current_stage(ws, task_id)}, plan: {status}, repos: {scope}). "
-                     f"Task state: {hub}/tasks/{task_id}/README.md (read only the current stage's file).")
+                     f"Task state: {hub}/tasks/{task_id}/README.md (then only what its stage needs).")
         built = [r for r in repos if ws.builds_in_worktree(r, task_id)]
         if built:  # each repo's own path: a monorepo's unit is one folder deeper, in the knowledge repo's worktree
             where = ", ".join(ws.worktree(task_id, r).relative_to(ws.root).as_posix() for r in built)

@@ -21,7 +21,7 @@ Exit 0 = allow, exit 2 = block (stderr goes back to Claude, with a line saying t
 if the check itself fails inside a workspace, it blocks. Outside a polyrepo workspace, inside the hub, or with `gates.enforcePlan: false`, edits are allowed.
 
 It is a guardrail, not a sandbox: a command spelled another way (a nested shell, a wrapper, a variable, a
-substitution, a git setting) is outside what it reads; docs/workflow.md › Limits names these classes.
+substitution, a git setting) is outside what it reads; docs/gate.md › Limits names these classes.
 """
 
 import glob
